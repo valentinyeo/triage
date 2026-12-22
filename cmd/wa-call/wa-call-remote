@@ -1,0 +1,2 @@
+#!/bin/bash
+exec ssh -o ConnectTimeout=10 triage "~/.local/bin/wa-call $(printf '%q ' "$@")"

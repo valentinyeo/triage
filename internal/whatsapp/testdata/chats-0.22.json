@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": [
+    {
+      "jid": "111@s.whatsapp.net",
+      "kind": "dm",
+      "name": "Fake 111",
+      "last_message_ts": "2026-01-01T03:04:05Z",
+      "archived": false,
+      "pinned": false,
+      "muted_until": null,
+      "unread": true,
+      "unread_count": 1
+    },
+    {
+      "jid": "222@s.whatsapp.net",
+      "kind": "dm",
+      "name": "Fake 222",
+      "last_message_ts": "2026-01-02T03:04:05Z",
+      "archived": false,
+      "pinned": false,
+      "muted_until": null,
+      "unread": true,
+      "unread_count": 2
+    }
+  ],
+  "error": ""
+}

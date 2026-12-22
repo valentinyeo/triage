@@ -1,0 +1,9 @@
+[Unit]
+Description=Archive Triage Web mail marks in Superhuman
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/projects/triage/skills/rank/sync_archives.py
+TimeoutStartSec=300
+Nice=10

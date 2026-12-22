@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Triage Jev inbox rank every 10 minutes
+
+[Timer]
+OnBootSec=2m
+OnUnitActiveSec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

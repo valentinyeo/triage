@@ -1,0 +1,11 @@
+[Unit]
+Description=Start a Triage Jev rank when the Wazig hub reports a new message
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/yeo-key --env "Triage Hub Wazig" -- /usr/bin/python3 %h/projects/triage/skills/rank/sse_watch.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

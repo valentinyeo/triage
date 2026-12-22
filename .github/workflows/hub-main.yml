@@ -1,0 +1,122 @@
+name: Hub main provenance
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  guard-controls:
+    name: hub-guard-controls
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Prove the guard accepts main and rejects ticket commits
+        run: node --test scripts/check-hub-main.test.mjs
+      - name: Prove the Signal check rejects an unlinked hub
+        run: node --test scripts/check-hub-signal.test.mjs
+      - name: Build the stamped hub
+        run: go build -buildvcs=true -o "$RUNNER_TEMP/triage-hub" ./cmd/hub
+      - name: Verify the build stamp
+        run: |
+          go version -m "$RUNNER_TEMP/triage-hub" > "$RUNNER_TEMP/triage-hub-build.txt"
+          grep -F "vcs.revision=$(git rev-parse HEAD)" "$RUNNER_TEMP/triage-hub-build.txt"
+          grep -F 'vcs.modified=false' "$RUNNER_TEMP/triage-hub-build.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: triage-hub
+          path: ${{ runner.temp }}/triage-hub
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build the stamped bridge
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=true -o "$RUNNER_TEMP/wa-bridge" ./cmd/wa-bridge
+      - name: Verify the bridge build stamp
+        run: |
+          go version -m "$RUNNER_TEMP/wa-bridge" > "$RUNNER_TEMP/wa-bridge-build.txt"
+          grep -F "vcs.revision=$(git rev-parse HEAD)" "$RUNNER_TEMP/wa-bridge-build.txt"
+          grep -F 'vcs.modified=false' "$RUNNER_TEMP/wa-bridge-build.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wa-bridge
+          path: ${{ runner.temp }}/wa-bridge
+          if-no-files-found: error
+          retention-days: 7
+
+  cli-artifact:
+    name: triage-cli-artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build stamped CLI
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=true -o "$RUNNER_TEMP/triage-cli" ./cmd/triage-cli
+      - name: Verify stamp and hash
+        run: |
+          go version -m "$RUNNER_TEMP/triage-cli" > "$RUNNER_TEMP/triage-cli-build.txt"
+          grep -F "vcs.revision=$(git rev-parse HEAD)" "$RUNNER_TEMP/triage-cli-build.txt"
+          grep -F 'vcs.modified=false' "$RUNNER_TEMP/triage-cli-build.txt"
+          sha256sum "$RUNNER_TEMP/triage-cli" > "$RUNNER_TEMP/triage-cli.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: triage-cli-linux-amd64
+          path: |
+            ${{ runner.temp }}/triage-cli
+            ${{ runner.temp }}/triage-cli-build.txt
+            ${{ runner.temp }}/triage-cli.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  live-provenance:
+    name: hub-main-provenance
+    runs-on: ubuntu-latest
+    if: ${{ vars.TRIAGE_HUB_URL != '' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Refresh main
+        run: git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+      - name: Require the live hub build to be on main
+        run: node scripts/check-hub-main.mjs "${{ vars.TRIAGE_HUB_URL }}/version"
+
+  live-signal:
+    name: hub-signal-linked
+    runs-on: ubuntu-latest
+    if: ${{ vars.TRIAGE_HUB_URL != '' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Require the hub Signal device to be linked
+        run: node scripts/check-hub-signal.mjs "${{ vars.TRIAGE_HUB_URL }}/signal-status"

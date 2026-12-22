@@ -1,0 +1,48 @@
+# Jev inbox rank
+
+Ranks the workspace owner's inbox with Jev (`typesafe/jev-1.14` on OpenRouter) and sends each finished run to Triage Web (`$TRIAGE_WEB_API_URL/api/ingest` or `triage_web_api_url` from `~/.config/triage/rank-profile.json`).
+
+## Runtime configuration
+
+Personal accounts, calendars, VIP rules, tags, and context live outside git in `~/.config/triage/rank-profile.json` (override with `TRIAGE_RANK_PROFILE`), and project channels live in `~/.config/triage/triage-channels.json` (override with `TRIAGE_CHANNELS`).
+
+## One run
+
+`run.sh` holds `~/.local/state/inbox-rank/run.lock`, writes a run folder under `~/.local/state/inbox-rank/`, and runs:
+
+1. `collect.py`: Slack, WhatsApp and Hypertask threads through `triage-cli` and `hypertask`. Hypertask reads the default login as account `hypertask`, plus every extra login under `~/.config/triage-rank/hypertask-profiles/<account>/.hypertask/config.json` (run with `HOME` set to that folder, account = folder name). Each account is capped on its own; one failing account is skipped.
+2. `judge_main.py`: Jev judges Slack, WhatsApp, Hypertask, the mail accounts from `profile.py` (Superhuman) and the configured calendars (`gws`), in parallel. `identities.py` loads the owner's mail accounts from `profile.py`.
+3. `combine.py`: one score per thread into `ranked.json`.
+4. `fireflies.py`, `todos.py` and Hypertask tasks with a due date, then `prio_jev.py` (Jev priority questions) and `prio.py merge` into `priorities.json`. Every email thread, Slack thread, chat, task and todo stays its own item; a todo copied from a Slack thread folds into that thread. A VIP message is pinned to the top only when it asks the owner to act.
+5. `ingest_triage_web.py`: builds the `InboxDataSchema` payload and POSTs it.
+
+The 45-day deadline sweep is cached for an hour in `~/.local/state/inbox-rank/deadlines-cache.json`, and `prio_jev.py` keeps each thread's Jev judgement in `~/.local/state/inbox-rank/prio-judge-cache.json` keyed on the day and the thread's own content, so only new or changed threads cost Jev calls.
+
+A source that fails (a mail login, Fireflies, the calendar) becomes a `failed` entry in the payload's `sources` and the run goes on. The run stops only when nothing was ranked or the ingest fails.
+
+`ingest_triage_web.py <folder> --dry-run` writes `payload.json` into the folder and sends nothing.
+
+Gemini meeting notes (`gemini-notes@google.com`) are only surfaced when the owner has a task in `Suggested next steps`, and Jev judges their task list instead of the truncated notes (`meeting_notes.py`).
+
+## Keys
+
+- Jev: 1Password item "Jev for Triage Openrouter" through `yeo-key`. Every call is logged with its cost in the run's `jev-cost.log`; answers are cached for two days by content hash in `jev-cache.json`.
+- Triage Web: `TRIAGE_WEB_INGEST_TOKEN`, else `~/.config/triage-web/ingest-token`. `TRIAGE_WEB_API_URL` overrides the API.
+- Wazig hub events: 1Password item "Triage Hub Wazig" (`WAZIG_HUB_URL`, `WAZIG_HUB_TOKEN`).
+
+## Schedules
+
+The units in `systemd/` use `%h/projects/triage/skills/rank/`:
+
+- `triage-jev-rank.timer` runs `triage-jev-rank.service` 2 minutes after boot and then every 10 minutes.
+- `triage-jev-sse.service` runs `sse_watch.py`, which listens to the hub's `/v1/wazig/events`. On a new message (`msg` or `message`) it waits 5 seconds for more, then starts `triage-jev-rank.service`, at most once a minute. Read, delete, reaction and reset events are ignored.
+- `triage-archive-sync.timer` runs `sync_archives.py` every 20 seconds. It reads the Triage Web marks queued for archive; with none queued it exits without touching Superhuman. Each queued mail thread is marked done in Superhuman (reversible, never trashed), then reported back as `synced` or `failed`. `--dry-run` prints the threads and changes nothing.
+
+Install:
+
+```
+ln -sf "$HOME/projects/triage/skills/rank/systemd/triage-jev-"* ~/.config/systemd/user/
+ln -sf "$HOME/projects/triage/skills/rank/systemd/triage-archive-sync."* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now triage-jev-rank.timer triage-jev-sse.service triage-archive-sync.timer
+```

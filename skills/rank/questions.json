@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "state_fields": ["account", "thread_id", "subject", "from", "participants", "labels", "message_count", "last_message_at", "last_sender_is_me", "snippet"],
+  "questions": {
+    "needs_reply": {
+      "type": "noul",
+      "instructions": "Does the workspace owner need to reply to or act on this thread?",
+      "criteria": "Yes only when a person or a service is waiting on them and nobody else can do it. No when the last message is their own, when the thread is already settled (for example a plain 'done'), or when it is only information."
+    },
+    "real_person": {
+      "type": "noul",
+      "instructions": "Was the latest inbound message written by a real person for the owner or a small group?",
+      "criteria": "No for anything sent by a system, a no-reply address, a mailing tool, or a sales sequence that only looks personal."
+    },
+    "money_or_deadline": {
+      "type": "noul",
+      "instructions": "Does ignoring this cost money, access or a deadline within 14 days?",
+      "criteria": "Yes for unpaid invoices, renewals they may not want, expiring domains, account closures, legal or tax dates. No for receipts of payments already taken and for marketing 'last chance' offers."
+    },
+    "client": {
+      "type": "noul",
+      "instructions": "Is this about a paying client or the owner's own company?",
+      "criteria": "A client thread counts even when the owner is only in copy. Tool vendors used for a client do not count on their own."
+    },
+    "security": {
+      "type": "noul",
+      "instructions": "Is this a sign someone else may be in one of the owner's accounts?",
+      "criteria": "Yes only for a login, access grant or device they may not have made themselves. A login code they clearly asked for is No."
+    },
+    "noise": {
+      "type": "noul",
+      "instructions": "Can this be archived unread without any loss?",
+      "criteria": "Never Yes for a real message from a paying client, even when the owner is only in copy. Yes for promotions, newsletters, social digests, used login codes, terms updates, repeated CI failure mails and receipts that a bookkeeping rule already forwards."
+    },
+    "category": {
+      "type": "choice",
+      "instructions": "Pick the one category that fits best.",
+      "options": ["person_waiting", "money", "security", "client_update", "meeting", "product_alert", "receipt", "notification", "newsletter_promo"],
+      "criteria": "person_waiting beats every other option when a real person waits on the owner."
+    },
+    "urgency": {
+      "type": "score",
+      "instructions": "How soon does this need the owner?",
+      "scale": ["never", "this_month", "this_week", "today", "now"],
+      "criteria": "Judge from the date of the last message and today's date. An old unanswered ask from a real person rises, an old alert falls."
+    }
+  }
+}

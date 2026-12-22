@@ -1,0 +1,483 @@
+[
+ {
+  "id": "01",
+  "area": "meeting_notes",
+  "kind": "meeting_tasks",
+  "title": "Growth Weekly Planning with 14 owner-only items yields no owner task",
+  "input": {
+   "body": "Notes from Growth Weekly Planning\n Quick Notes\n Post-Black Friday and Influencer Performance Dan reported weekly purchases fell 18 percent.\n Suggested next steps\n [Owner1] Pull the weekly numbers: handle item 1. [Owner2] Pull the weekly numbers: handle item 2. [Owner3] Pull the weekly numbers: handle item 3. [Owner4] Pull the weekly numbers: handle item 4. [Owner5] Pull the weekly numbers: handle item 5. [Owner6] Pull the weekly numbers: handle item 6. [Owner7] Pull the weekly numbers: handle item 7. [Owner8] Pull the weekly numbers: handle item 8. [Owner9] Pull the weekly numbers: handle item 9. [Owner10] Pull the weekly numbers: handle item 10. [Owner11] Pull the weekly numbers: handle item 11. [Owner12] Pull the weekly numbers: handle item 12. [Owner13] Pull the weekly numbers: handle item 13. [Dan Brooks] Invite Alex: Invite Alex to the meeting on pricing alignment.\n Notes by Gemini\n Is the content of this email helpful?\n Google LLC\n"
+  },
+  "expect": {"tasks": [], "noise": 1.0}
+ },
+ {
+  "id": "02",
+  "area": "meeting_notes",
+  "kind": "meeting_tasks",
+  "title": "Influencers stand-up with only Alice as owner yields no owner task",
+  "input": {
+   "body": "Notes from Influencers Stand-up\n Quick Notes\n The influencer list needs a refresh before the January campaign.\n Suggested next steps\n [Alice Carter] Refresh the influencer list: add the three creators.\n [Alice Carter] Send the brief: share it with Dan and Carol.\n Notes by Gemini\n"
+  },
+  "expect": {"tasks": []}
+ },
+ {
+  "id": "03",
+  "area": "meeting_notes",
+  "kind": "meeting_tasks",
+  "title": "Client catch-up extracts only the owner's task from a shared line",
+  "input": {
+   "body": "Notes from Acme Client Catch-up\n Suggested next steps\n [Dan Brooks] Send the pricing deck: share it with the client. [Alex Morgan] Update Traffic Overview: refresh the traffic slide with December numbers. [Alice Carter] Book the follow-up: schedule it for Thursday.\n Notes by Gemini\n"
+  },
+  "expect": {"tasks": ["Update Traffic Overview: refresh the traffic slide with December numbers"]}
+ },
+ {
+  "id": "04",
+  "area": "meeting_notes",
+  "kind": "meeting_tasks",
+  "title": "Two owner items collapsed on one line both get extracted",
+  "input": {
+   "body": "Notes from Growth Checkout\n Suggested next steps\n [Alex] Update the pricing sheet: send the new numbers to Alice. [Alex] Review influencer spend: check the weekly totals.\n Notes by Gemini\n"
+  },
+  "expect": {"tasks": ["Update the pricing sheet: send the new numbers to Alice", "Review influencer spend: check the weekly totals"]}
+ },
+ {
+  "id": "05",
+  "area": "meeting_notes",
+  "kind": "meeting_tasks",
+  "title": "Unbracketed bullets keep only the line where the owner acts",
+  "input": {
+   "body": "Notes from Stand up\n Action items\n- Alex Morgan will send the pricing sheet\n- Dan will invite Alex to the offsite\n Notes by Gemini\n"
+  },
+  "expect": {"tasks": ["send the pricing sheet"]}
+ },
+ {
+  "id": "06",
+  "area": "meeting_notes",
+  "kind": "meeting_tasks",
+  "title": "Meeting notes with no next steps section yields no task",
+  "input": {
+   "body": "Notes from Weekly Sync\n Quick Notes\n The team reviewed the roadmap and agreed on the January launch.\n Notes by Gemini\n Is the content of this email helpful?\n"
+  },
+  "expect": {"tasks": []}
+ },
+ {
+  "id": "07",
+  "area": "prio vip",
+  "kind": "scored",
+  "title": "Alice laugh in a DM is not VIP pinned and stays FYI",
+  "input": {
+   "rows": [
+    {
+     "source": "slack", "account": "acme", "thread_id": "D01ALICE",
+     "url": "https://acme.slack.com/archives/D01ALICE/p1796205600000000",
+     "subject": "dm:alice", "from": "Alice Carter", "last_message_at": "2026-12-02T10:00:00Z",
+     "turn": "me", "needs_reply": 0.05, "text": "Alice: Hahahahha ",
+     "full": [{"f": "Alice Carter", "t": "2026-12-02T10:00:00Z", "x": "Hahahahha "}],
+     "judged": {"u": 1, "i": 1, "mine": 0.2, "act": 0.05, "needs_reply": 0.05, "owes": 0.0}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "vip": false, "max_score": 25}
+ },
+ {
+  "id": "08",
+  "area": "prio vip",
+  "kind": "scored",
+  "title": "Alice asks a direct question inside three days and is VIP pinned",
+  "input": {
+   "rows": [
+    {
+     "source": "slack", "account": "acme", "thread_id": "D01ALICE",
+     "url": "https://acme.slack.com/archives/D01ALICE/p1796205600000000",
+     "subject": "dm:alice", "from": "Alice Carter", "last_message_at": "2026-12-01T10:00:00Z",
+     "turn": "me", "needs_reply": 0.9, "text": "Alice: Can you send me the investor deck before the call?",
+     "full": [{"f": "Alice Carter", "t": "2026-12-01T10:00:00Z", "x": "Can you send me the investor deck before the call?"}],
+     "judged": {"u": 1.4, "i": 0.9, "mine": 0.42, "act": 0.9, "owes": 0.15}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "vip": true, "min_score": 90}
+ },
+ {
+  "id": "09",
+  "area": "prio vip",
+  "kind": "scored",
+  "title": "Alice question six days old is past VIP_DAYS and not pinned",
+  "input": {
+   "rows": [
+    {
+     "source": "slack", "account": "acme", "thread_id": "D01ALICE",
+     "url": "https://acme.slack.com/archives/D01ALICE/p1796119200000000",
+     "subject": "dm:alice", "from": "Alice Carter", "last_message_at": "2026-11-26T10:00:00Z",
+     "turn": "me", "needs_reply": 0.9, "text": "Alice: Can you send me the investor deck before the call?",
+     "full": [{"f": "Alice Carter", "t": "2026-11-26T10:00:00Z", "x": "Can you send me the investor deck before the call?"}],
+     "judged": {"u": 1.4, "i": 0.9, "mine": 0.42, "act": 0.9, "owes": 0.15}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "vip": false, "max_score": 25}
+ },
+ {
+  "id": "10",
+  "area": "prio vip",
+  "kind": "scored",
+  "title": "focus channel post that asks owner directly is VIP pinned",
+  "input": {
+   "rows": [
+    {
+     "source": "slack", "account": "acme", "thread_id": "C01TEAM-1796205600.000100",
+     "url": "https://acme.slack.com/archives/C01TEAM/p1796205600000100",
+     "subject": "#team-updates", "from": "Alice Carter", "last_message_at": "2026-12-01T10:00:00Z",
+     "turn": "me", "needs_reply": 0.8, "mention": true,
+     "text": "Alice: @Alex can you split the ad budgets by market before tonight?",
+     "full": [{"f": "Alice Carter", "t": "2026-12-01T10:00:00Z", "x": "@Alex can you split the ad budgets by market before tonight?"}],
+     "judged": {"u": 2, "i": 2, "mine": 0.8, "act": 0.8}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "vip": true, "min_score": 90}
+ },
+ {
+  "id": "11",
+  "area": "prio vip",
+  "kind": "scored",
+  "title": "focus channel FYI post from Alice is not VIP pinned",
+  "input": {
+   "rows": [
+    {
+     "source": "slack", "account": "acme", "thread_id": "C01TEAM-1796198400.000200",
+     "url": "https://acme.slack.com/archives/C01TEAM/p1796198400000200",
+     "subject": "#team-updates", "from": "Alice Carter", "last_message_at": "2026-12-01T08:00:00Z",
+     "turn": "me", "needs_reply": 0.1, "mention": false,
+     "text": "Alice: Heads up, I am back on stable internet",
+     "full": [{"f": "Alice Carter", "t": "2026-12-01T08:00:00Z", "x": "Heads up, I am back on stable internet"}],
+     "judged": {"u": 1, "i": 1, "mine": 0.1, "act": 0.1}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "vip": false, "max_score": 25}
+ },
+ {
+  "id": "12",
+  "area": "prio vip",
+  "kind": "scored",
+  "title": "Sam asks for help in a WhatsApp direct message and is VIP pinned",
+  "input": {
+   "rows": [
+    {
+     "source": "whatsapp", "account": "whatsapp", "thread_id": "wa-remote-15550100123",
+     "url": "https://wa.me/15550100123", "subject": "Sam", "from": "Sam",
+     "last_message_at": "2026-12-02T09:00:00Z", "turn": "me", "needs_reply": 0.8,
+     "text": "Sam: Can you help me with the invoice before the call?",
+     "full": [{"f": "Sam", "t": "2026-12-02T09:00:00Z", "x": "Can you help me with the invoice before the call?"}],
+     "judged": {"u": 2, "i": 2, "mine": 0.6, "act": 0.85}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "vip": true, "min_score": 90}
+ },
+ {
+  "id": "13",
+  "area": "prio deadlines",
+  "kind": "scored",
+  "title": "Declined Loom payment due today lands in Now",
+  "input": {
+   "rows": [
+    {
+     "source": "mail", "account": "alex@acme.example", "thread_id": "loom-declined",
+     "subject": "Your Loom payment was declined", "from": "Atlassian <billing@atlassian.com>",
+     "last_message_at": "2026-12-02T08:00:00Z", "unread": true, "turn": "me",
+     "judged": {"u": 4, "i": 4, "mine": 0.9, "due": "2026-12-02", "tag": "Tools subscriptions billing"}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "min_score": 85}
+ },
+ {
+  "id": "14",
+  "area": "prio deadlines",
+  "kind": "scored",
+  "title": "Overdue invoice keeps its due date and scores at least 90",
+  "input": {
+   "rows": [
+    {
+     "source": "mail", "account": "alex@acme.example", "thread_id": "invoice-overdue",
+     "subject": "Invoice 2041 is overdue", "from": "FreeAgent <billing@freeagent.com>",
+     "last_message_at": "2026-11-28T07:00:00Z", "unread": true, "turn": "me",
+     "judged": {"u": 2, "i": 3, "mine": 0.8, "due": "2026-11-28", "tag": "money"}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "turn": "me", "due": "2026-11-28", "min_score": 90}
+ },
+ {
+  "id": "15",
+  "area": "prio deadlines",
+  "kind": "scored",
+  "title": "Own open promise due tomorrow flips the turn to me",
+  "input": {
+   "rows": [
+    {
+     "source": "slack", "account": "acme", "thread_id": "C01ACME-1796200000.000100",
+     "url": "https://acme.slack.com/archives/C01ACME/p1796200000000100",
+     "subject": "#acme-pricing", "from": "Alice Carter", "last_message_at": "2026-12-02T10:00:00Z",
+     "turn": "them", "needs_reply": 0.7, "text": "Alice: I will wait for the pricing sheet",
+     "full": [{"f": "Alice Carter", "t": "2026-12-02T10:00:00Z", "x": "I will wait for the pricing sheet"}],
+     "judged": {"u": 3, "i": 3, "mine": 0.7, "own_promise": 0.8, "last_promise": 0.8, "due": "2026-12-03"}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "turn": "me", "due": "2026-12-03", "min_score": 80}
+ },
+ {
+  "id": "16",
+  "area": "prio deadlines",
+  "kind": "scored",
+  "title": "Thread where owner already delivered is damped as them",
+  "input": {
+   "rows": [
+    {
+     "source": "slack", "account": "acme", "thread_id": "D01BOB",
+     "url": "https://acme.slack.com/archives/D01BOB/p1796200000000000",
+     "subject": "dm:bob", "from": "Bob Lee", "last_message_at": "2026-12-02T08:00:00Z",
+     "turn": "them", "needs_reply": 0.0, "text": "Bob: Thanks, that covers it",
+     "full": [{"f": "Bob Lee", "t": "2026-12-02T08:00:00Z", "x": "Thanks, that covers it"}],
+     "judged": {"u": 2, "i": 2, "mine": 0.3, "own_promise": 0.8, "last_promise": 0.1, "due": "2026-12-05"}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "turn": "them", "max_score": 15}
+ },
+ {
+  "id": "17",
+  "area": "prio deadlines",
+  "kind": "scored",
+  "title": "GitHub Actions failure notification stays low FYI",
+  "input": {
+   "rows": [
+    {
+     "source": "mail", "account": "alex@work.example", "thread_id": "ci-failure",
+     "subject": "Run failed: CI on main", "from": "GitHub <notifications@github.com>",
+     "last_message_at": "2026-12-02T06:00:00Z", "unread": true, "turn": "me",
+     "judged": {"u": 1, "i": 1, "mine": 0.2, "act": 0.1}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "vip": false, "max_score": 25}
+ },
+ {
+  "id": "18",
+  "area": "prio deadlines",
+  "kind": "scored",
+  "title": "Seen email with low urgency is damped by the seen factor",
+  "input": {
+   "rows": [
+    {
+     "source": "mail", "account": "alex@acme.example", "thread_id": "seen-newsletter",
+     "subject": "The January product digest", "from": "Carol <carol@acme.example>",
+     "last_message_at": "2026-12-01T09:00:00Z", "unread": false, "turn": "seen",
+     "judged": {"u": 2, "i": 2, "mine": 0.5}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "turn": "seen", "max_score": 25}
+ },
+ {
+  "id": "19",
+  "area": "collect slack",
+  "kind": "slack_threads",
+  "title": "Two shop threads on one day stay two rows",
+  "input": {
+   "messages": [
+    {"channel": "C01SHOP", "name": "shop", "ts": "1796200000.000100", "text": "launch checklist is ready"},
+    {"channel": "C01SHOP", "name": "shop", "ts": "1796210000.000200", "text": "ad spend is up on paid"}
+   ]
+  },
+  "expect": {"keys": ["C01SHOP-1796200000.000100", "C01SHOP-1796210000.000200"]}
+ },
+ {
+  "id": "20",
+  "area": "collect slack",
+  "kind": "slack_threads",
+  "title": "Reply that carries thread_ts in its permalink folds into the parent",
+  "input": {
+   "messages": [
+    {"channel": "C01GROWTH", "name": "growth", "ts": "1796200400.000100", "text": "can you review the ad plan?"},
+    {"channel": "C01GROWTH", "name": "growth", "ts": "1796200500.000200", "text": "on it today", "permalink_ts": "1796200400.000100"}
+   ]
+  },
+  "expect": {"keys": ["C01GROWTH-1796200400.000100"]}
+ },
+ {
+  "id": "21",
+  "area": "prio todos",
+  "kind": "scored",
+  "title": "Todo copy of a Slack thread folds in and keeps the todo due date",
+  "input": {
+   "rows": [
+    {
+     "source": "slack", "account": "acme", "thread_id": "C01GROWTH-1796219212.388479",
+     "url": "https://acme.slack.com/archives/C01GROWTH/p1796220400000000?thread_ts=1796219212.388479",
+     "subject": "#growth", "from": "Carol", "last_message_at": "2026-12-02T10:06:40Z", "turn": "me",
+     "full": [{"f": "Carol", "t": "2026-12-02T10:06:40Z", "x": "send the report"}]
+    },
+    {
+     "source": "todo", "account": "todo", "thread_id": "todo-abc",
+     "url": "https://acme.slack.com/archives/C01GROWTH/p1796220364077339?thread_ts=1796219212.388479",
+     "subject": "Send the report", "from": "Carol", "last_message_at": "2026-12-02T10:06:04Z",
+     "turn": "them", "due": "2026-12-03"
+    }
+   ]
+  },
+  "expect": {"rows": 1, "sources": ["slack"], "due": "2026-12-03"}
+ },
+ {
+  "id": "22",
+  "area": "prio todos",
+  "kind": "scored",
+  "title": "Todo with no matching Slack thread stays its own row",
+  "input": {
+   "rows": [
+    {
+     "source": "slack", "account": "acme", "thread_id": "C01GROWTH-1796219212.388479",
+     "url": "https://acme.slack.com/archives/C01GROWTH/p1796220400000000?thread_ts=1796219212.388479",
+     "subject": "#growth", "from": "Carol", "last_message_at": "2026-12-02T10:06:40Z", "turn": "me",
+     "full": [{"f": "Carol", "t": "2026-12-02T10:06:40Z", "x": "send the report"}]
+    },
+    {
+     "source": "todo", "account": "todo", "thread_id": "todo-def",
+     "url": "https://acme.slack.com/archives/C01GROWTH/p1796100000000000",
+     "subject": "Book the offsite", "from": "Carol", "last_message_at": "2026-12-01T00:53:20Z",
+     "turn": "them", "due": "2026-12-04"
+    }
+   ]
+  },
+  "expect": {"rows": 2, "sources": ["slack", "todo"]}
+ },
+ {
+  "id": "23",
+  "area": "prio chat",
+  "kind": "chat_collapse",
+  "title": "Two messages in one WhatsApp chat collapse and merge full",
+  "input": {
+   "rows": [
+    {
+     "source": "whatsapp", "account": "whatsapp", "thread_id": "wa-remote-15550100123",
+     "url": "https://wa.me/15550100123", "subject": "Sam", "from": "Sam",
+     "last_message_at": "2026-12-02T09:00:00Z",
+     "full": [{"f": "Sam", "t": "2026-12-02T08:00:00Z", "x": "can you look at the invoice?"}]
+    },
+    {
+     "source": "whatsapp", "account": "whatsapp", "thread_id": "wa-remote-15550100123",
+     "url": "https://wa.me/15550100123", "subject": "Sam", "from": "Alex",
+     "last_message_at": "2026-12-02T09:05:00Z",
+     "full": [{"f": "Alex", "t": "2026-12-02T09:05:00Z", "x": "on it"}]
+    }
+   ]
+  },
+  "expect": {"rows": 1, "full_texts": ["can you look at the invoice?", "on it"]}
+ },
+ {
+  "id": "24",
+  "area": "prio chat",
+  "kind": "chat_collapse",
+  "title": "Two growth channel threads are not collapsed by one_per_chat",
+  "input": {
+   "rows": [
+    {
+     "source": "slack", "account": "acme", "thread_id": "C01GROWTH-1796200000.000100",
+     "url": "https://acme.slack.com/archives/C01GROWTH/p1796200000000100",
+     "subject": "#growth", "from": "Carol", "last_message_at": "2026-12-02T08:00:00Z",
+     "full": [{"f": "Carol", "t": "2026-12-02T08:00:00Z", "x": "design review notes"}]
+    },
+    {
+     "source": "slack", "account": "acme", "thread_id": "C01GROWTH-1796219212.388479",
+     "url": "https://acme.slack.com/archives/C01GROWTH/p1796219212000000",
+     "subject": "#growth", "from": "Dan", "last_message_at": "2026-12-02T09:00:00Z",
+     "full": [{"f": "Dan", "t": "2026-12-02T09:00:00Z", "x": "ad spend is up"}]
+    }
+   ]
+  },
+  "expect": {"rows": 2}
+ },
+ {
+  "id": "25",
+  "area": "fireflies",
+  "kind": "scored",
+  "title": "Fireflies task one day old stays in the output",
+  "input": {
+   "rows": [
+    {
+     "source": "fireflies", "account": "fireflies", "thread_id": "ff-growth-0",
+     "subject": "Send the revised pricing sheet", "from": "Growth Weekly Planning",
+     "last_message_at": "2026-12-01T10:00:00Z", "turn": "them",
+     "url": "https://app.fireflies.ai/view/growth?t=750",
+     "judged": {"u": 3, "i": 3, "mine": 1, "tag": "meeting"}
+    }
+   ]
+  },
+  "expect": {"rows": 1, "sources": ["fireflies"]}
+ },
+ {
+  "id": "26",
+  "area": "fireflies",
+  "kind": "scored",
+  "title": "Fireflies task older than MEETING_DAYS is dropped",
+  "input": {
+   "rows": [
+    {
+     "source": "fireflies", "account": "fireflies", "thread_id": "ff-growth-0",
+     "subject": "Send the revised pricing sheet", "from": "Growth Weekly Planning",
+     "last_message_at": "2026-11-20T10:00:00Z", "turn": "them",
+     "url": "https://app.fireflies.ai/view/growth?t=750",
+     "judged": {"u": 3, "i": 3, "mine": 1, "tag": "meeting"}
+    }
+   ]
+  },
+  "expect": {"rows": 0, "sources": []}
+ },
+ {
+  "id": "27",
+  "area": "fireflies",
+  "kind": "own_tasks",
+  "title": "own_tasks keeps owner items with their timestamp and skips Alice",
+  "input": {
+   "action_items": "**Alex Morgan**\n- Send the revised pricing sheet to Alice (12:30)\n- Book the offsite venue (45:10)\n**Alice Carter**\n- Draft the influencer brief (02:15)\n"
+  },
+  "expect": {"tasks": [["Send the revised pricing sheet to Alice", 750], ["Book the offsite venue", 2710]]}
+ },
+ {
+  "id": "28",
+  "area": "hypertask accounts",
+  "kind": "hypertask_due",
+  "title": "Same task id across two Hypertask accounts stays two keys",
+  "input": {
+   "tasks": [
+    {"id": 42, "dueDate": "2026-12-04", "title": "Default task"},
+    {"id": 42, "dueDate": "2026-12-05", "title": "Acme task", "triage_account": "alex@acme.example"}
+   ]
+  },
+  "expect": {"keys": ["hypertask/task-42", "alex@acme.example/task-42"]}
+ },
+ {
+  "id": "29",
+  "area": "ingest contract",
+  "kind": "category",
+  "title": "client_update maps into the person_waiting allow-list entry",
+  "input": {"value": "client_update"},
+  "expect": {"category": "person_waiting"}
+ },
+ {
+  "id": "30",
+  "area": "prio direct",
+  "kind": "direct",
+  "title": "direct is false for a channel message and true for a DM or a mention",
+  "input": {
+   "rows": [
+    {"source": "slack", "subject": "#shop", "text": "Alice: launch checklist is ready", "mention": false},
+    {"source": "slack", "subject": "dm:alice", "text": "Alice: quick one", "mention": false},
+    {"source": "slack", "subject": "#growth", "text": "Alice: @Alex can you review the ad plan?", "mention": true}
+   ]
+  },
+  "expect": {"direct": [false, true, true]}
+ }
+]

@@ -1,0 +1,9 @@
+{
+  "oauth_config": {
+    "scopes": {
+      "user": [
+        "emoji:read"
+      ]
+    }
+  }
+}

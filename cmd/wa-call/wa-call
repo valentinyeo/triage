@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+K=$(cat ~/.config/wa-bridge/pc-forwarder.key); B=${WA_BRIDGE_URL:-http://127.0.0.1:8792}; A=personal
+enc() { jq -rn --arg s "$1" "\$s|@uri"; }
+post() { curl -sS -f -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d "$2" "$B/v1/$1"; }
+case "$1" in
+  mark-read)
+    c=$(curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d "$(jq -nc --arg a $A --arg c "$2" "{account:\$a,chat:\$c}")" "$B/v1/mark-read")
+    [ "$c" = 200 ] || { echo "mark-read $c" >&2; exit 1; } ;;
+  archive) post archive "$(jq -nc --arg a $A --arg c "$2" --argjson v "$3" "{account:\$a,chat:\$c,archived:\$v}")" ;;
+  media) curl -sS -f --max-time 120 -H "Authorization: Bearer $K" "$B/v1/media/$A/$(enc "$2")/$(enc "$3")" ;;
+  fetch)
+    t=$(mktemp); trap "rm -f $t" EXIT
+    for i in $(seq 22); do
+      c=$(curl -sS -o "$t" -w "%{http_code}" --max-time 60 -H "Authorization: Bearer $K" "$B/v1/media/$A/$(enc "$2")/$(enc "$3")")
+      [ "$c" = 200 ] && { cat "$t"; exit 0; }
+      case "$c" in 202) sleep 5 ;; *) echo "media $c" >&2; exit 1 ;; esac
+    done; echo "media timeout" >&2; exit 1 ;;
+  avatar) curl -sS -f --max-time 60 -H "Authorization: Bearer $K" "$B/v1/avatar/$A/$(enc "$2")" ;;
+  remind)
+    to=$(curl -sS -f -H "Authorization: Bearer $K" "$B/v1/accounts" | jq -er '.[] | select(.account == "personal") | .jid')
+    post send "$(jq -nc --arg c "$to" --arg i "remind-$2" --arg t "$3" '{account:"business",chat:$c,text:$t,client_id:$i}')" ;;
+  *) echo "usage: wa-call mark-read CHAT | archive CHAT true|false | media CHAT MSG | fetch CHAT MSG | avatar JID | remind ID TEXT" >&2; exit 2 ;;
+esac

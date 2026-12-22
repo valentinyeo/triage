@@ -1,0 +1,31 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "cloudflare-token-named-nearby"
+description = "Cloudflare API token with Cloudflare named on the same line"
+regex = '''(?i)(?:cloudflare|\bcf\b|\bcf_|wrangler)[^\n]{0,120}?[`'"= ]([A-Za-z0-9_-]{40})(?:[`'"\s]|$)'''
+secretGroup = 1
+entropy = 3.5
+keywords = ["cloudflare", "cf", "wrangler"]
+
+[[rules]]
+id = "quoted-token-named-nearby"
+description = "Quoted long random value next to the word token, secret, key or password"
+regex = '''(?i)(?:token|secret|api[ _-]?key|password)[^\n]{0,60}?[`'"]([A-Za-z0-9_-]{32,})[`'"]'''
+secretGroup = 1
+entropy = 4.0
+keywords = ["token", "secret", "key", "password"]
+
+[[allowlists]]
+description = "Fixed fake bridge tokens in the wa-bridge tests"
+regexes = ['''^test-(read|send)-token[0-9a-z-]+$''']
+
+[[allowlists]]
+description = "Planted fake AWS pair in the TRIA-4 scanner test fixture, kept in history on purpose, dead at AWS"
+paths = ['''tria4-plant\.cfg''']
+
+[[allowlists]]
+description = "Upwork API key in an old CLAUDE.md revision, proven dead at api.upwork.com (IGSH-488)"
+regexTarget = "line"
+regexes = ['''(?i)^\s*-\s*Key:\s*`[^`]+`\s*\|\s*Callback:''']

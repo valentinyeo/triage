@@ -1,0 +1,9 @@
+[Unit]
+Description=Triage Jev inbox rank and Triage Web ingest
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/projects/triage/skills/rank/run.sh
+TimeoutStartSec=900
+Nice=10

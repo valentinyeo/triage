@@ -1,0 +1,29 @@
+name: Go tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  go-test:
+    name: go-test
+    runs-on: ubuntu-latest
+    if: github.event_name != 'push' || !github.event.deleted
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go build ./cmd/triage-cli ./cmd/slack-bridge ./cmd/hub
+      - run: go vet ./cmd/... ./internal/...
+      - run: go test ./cmd/... ./internal/...
+      - run: python3 -m unittest skills/rank/test_collect.py skills/rank/test_sync_archives.py skills/rank/test_meeting_notes.py skills/rank/test_meeting_invites.py skills/rank/test_prio_cache.py skills/rank/test_eval_ranking.py -v
