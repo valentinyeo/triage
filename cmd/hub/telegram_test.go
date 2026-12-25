@@ -802,6 +802,11 @@ func TestTelegramMedia(t *testing.T) {
 	if w.Code != 206 || w.Body.String() != "fixture" {
 		t.Fatal("Telegram media Range unsupported")
 	}
+	f.failure = errTelegramMediaNotFound
+	w = request(h, "GET", "media/"+telegramFixtureChat+"/999", "")
+	if w.Code != http.StatusNotFound || w.Body.String() != "{\"error\":\"Telegram media not found\"}\n" {
+		t.Fatalf("missing Telegram media status=%d body=%q", w.Code, w.Body.String())
+	}
 }
 
 func TestTelegramLiveMessageEvent(t *testing.T) {
