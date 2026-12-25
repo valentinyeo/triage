@@ -9,6 +9,7 @@ import identities
 import jev
 import meeting_invites
 import meeting_notes
+import phishing
 import profile
 import superhuman
 
@@ -20,6 +21,7 @@ FLAGS = (("needs_reply", "waiting on you"), ("money_or_deadline", "money or dead
 NOTES_LIMIT = 20000
 NOTES_WHY = "meeting notes (no tasks for you)"
 PAST_INVITE_WHY = "past meeting invitation"
+PHISHING_WHY = "suspected phishing (spoofed sender)"
 BOT_NAME = re.compile(r"\bbot\b", re.I)
 BOT_REAL_PERSON_CEILING = 0.35
 PERSON_CATEGORIES = {"person_waiting", "client_update"}
@@ -87,6 +89,15 @@ def sender(thread):
     return last.get("from") or next((p for p in thread.get("participants") or [] if p not in me), "")
 
 
+def is_phishing(thread):
+    who = sender(thread)
+    if "SENT" in (thread.get("labels") or []) or meeting_notes.is_meeting_notes(who, thread.get("subject")):
+        return False
+    return phishing.is_brand_phishing(who, thread.get("subject"), superhuman.plain(thread.get("snippet"), 600),
+                                      message_count=thread.get("message_count"),
+                                      own_domains=phishing.company_domains(my_emails()))
+
+
 def notes_tasks(client, account, thread):
     try:
         full = client.thread(account, thread["thread_id"], 2)
@@ -119,6 +130,8 @@ def mail(account, out, limit):
         else:
             tasks = notes_tasks(client, account, t) if meeting_notes.is_meeting_notes(who, t.get("subject")) else None
             skip_why = NOTES_WHY if tasks is not None and not tasks else None
+        if skip_why is None and is_phishing(t):
+            skip_why = PHISHING_WHY
         snippet = superhuman.plain(t.get("snippet"), 600)
         if tasks:
             snippet = meeting_notes.format_tasks(t.get("subject") or "Meeting", tasks)
@@ -131,7 +144,8 @@ def mail(account, out, limit):
     items, nxt = [], 0
     for t, s, skip in zip(threads, states, ignored):
         if skip:
-            a, label = meeting_notes.ignored_answers(), skip
+            a = phishing.phishing_answers() if skip == PHISHING_WHY else meeting_notes.ignored_answers()
+            label = skip
         else:
             a, label = answers[nxt], None
             nxt += 1
