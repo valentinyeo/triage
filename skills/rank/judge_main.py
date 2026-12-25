@@ -75,6 +75,8 @@ def questions():
 def why(answers):
     parts = [label for key, label in FLAGS if answers.get(key, {}).get("p", 0) >= 0.6]
     category = (answers.get("category") or {}).get("value")
+    if category == "person_waiting" and float((answers.get("needs_reply") or {}).get("p", 0)) < 0.5:
+        return " · ".join(parts) or "update"
     return " · ".join(([category.replace("_", " ")] if category else []) + parts)
 
 

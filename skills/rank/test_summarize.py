@@ -15,10 +15,10 @@ import summarize
 OWNER = "Alex"
 MAIL = "alex@acme.example"
 TEST_PROFILE = {"accounts": [MAIL], "owner_name": OWNER, "context": "Alex runs acme."}
-HEADLINE = "Launch date needs approval from Alex"
+HEADLINE = "Launch date needs your approval"
 ANSWER = {
     "headline": HEADLINE,
-    "why_now": "Sam cannot book the venue until Alex approves the launch date.",
+    "why_now": "Sam cannot book the venue until you approve the launch date.",
     "what": "The launch plan is ready and waits for one approval.",
     "new": "Sam asked for a yes by Friday.",
     "next_action": "Reply yes or no to the launch date.",
@@ -85,6 +85,37 @@ class Parsing(unittest.TestCase):
         self.assertEqual(summarize.parse(json.dumps(dict(ANSWER, headline="#acme-launch")))["headline"], "")
 
 
+    def test_json_wrapped_in_prose_is_extracted(self):
+        raw = json.dumps(ANSWER)
+        self.assertEqual(summarize.parse(f"Here is the summary:\n{raw}\nHope this helps."), ANSWER)
+        self.assertEqual(summarize.parse(f"Sure.\n```json\n{raw}\n```\nDone."), ANSWER)
+        for broken in ("Here you go: {not json}", "} nothing {", f"Here: {raw[:-20]}"):
+            with self.subTest(raw=broken), self.assertRaises(summarize.SummaryError):
+                summarize.parse(broken)
+
+
+class Prompt(unittest.TestCase):
+    def test_version_and_room_for_a_full_answer(self):
+        self.assertEqual(summarize.VERSION, "v2-you")
+        self.assertGreaterEqual(summarize.MAX_TOKENS, 512)
+
+    def test_instructions_speak_to_the_owner_and_lead_with_duties(self):
+        text = summarize.instructions(OWNER, "Alex runs acme.")
+        for part in ('"you" and "your"', "Never write about Alex in the third person", "ENTIRE thread from the oldest message to the newest",
+                     "bot stand-up recaps", "aimed at Alex", "LEAD with those exact concrete items", "why this case was surfaced"):
+            with self.subTest(part=part):
+                self.assertIn(part, text)
+
+    def test_state_carries_the_ranker_reasons(self):
+        signals = {"why": "action for you", "u_why": "due this week", "i_why": "client work", "due": "2026-12-04", "due_why": "promised Friday",
+                   "turn": "me", "act": 0.8, "mine": 0.0, "score": 60.0}
+        sent = json.loads(summarize.state(topic(**signals), [{"f": "Sam", "t": "1", "x": "Hi"}]))
+        self.assertEqual(sent["ranker_signals"], signals)
+        self.assertEqual(sent["messages_oldest_first"][0]["x"], "Hi")
+        bare = json.loads(summarize.state({"source": "mail", "why": None, "due_why": ""}, "Hi"))
+        self.assertEqual((bare["ranker_signals"], bare["text"]), ({}, "Hi"))
+
+
 class Run(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -97,6 +128,7 @@ class Run(unittest.TestCase):
                 mock.patch.object(profile, "load_profile", lambda path=None: dict(profile.DEFAULT_PROFILE, **TEST_PROFILE)),
                 mock.patch.object(summarize, "CACHE_PATH", os.path.join(temp.name, "state", "cache.json")),
                 mock.patch.object(summarize, "request_completion", self.api),
+                mock.patch.object(summarize.time, "sleep"),
                 mock.patch.object(jev, "key", self.key),
                 mock.patch.object(jev, "LOG", os.path.join(self.folder, "jev-cost.log"))):
             patcher.start()
@@ -173,10 +205,24 @@ class Run(unittest.TestCase):
         self.assertNotIn("summary", bad)
         self.assertNotIn("summary", poor)
         self.assertEqual(bad["case"], "#acme-launch")
-        self.assertEqual(ingest_triage_web.cost(self.folder), 0.002)
+        self.assertEqual(ingest_triage_web.cost(self.folder), 0.003)
         self.api.reset_mock()
         self.sweep(*rows)
-        self.assertEqual(self.api.call_count, 2)
+        self.assertEqual(self.api.call_count, 3)
+
+    def test_unusable_first_answer_is_asked_again(self):
+        for first in (response("not json"), response(json.dumps(dict(ANSWER, what=" "))), {"choices": []}):
+            with self.subTest(first=first):
+                self.api.reset_mock()
+                self.api.side_effect = [first, response(json.dumps(ANSWER))]
+                self.assertEqual(summarize.summarize_one(topic(), "Hi", "system"), ANSWER)
+                self.assertEqual(self.api.call_count, 2)
+
+    def test_failed_request_is_not_repeated(self):
+        self.api.side_effect = summarize.SummaryError("HTTP 402")
+        with self.assertRaises(summarize.SummaryError):
+            summarize.summarize_one(topic(), "Hi", "system")
+        self.assertEqual(self.api.call_count, 1)
 
     def test_responses_without_choices_do_not_crash(self):
         for data in ({}, {"choices": []}, {"choices": [{"message": None}]}, []):
