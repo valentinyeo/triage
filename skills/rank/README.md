@@ -6,6 +6,15 @@ Ranks the workspace owner's inbox with Jev (`typesafe/jev-1.14` on OpenRouter) a
 
 Personal accounts, calendars, VIP rules, tags, and context live outside git in `~/.config/triage/rank-profile.json` (override with `TRIAGE_RANK_PROFILE`), and project channels live in `~/.config/triage/triage-channels.json` (override with `TRIAGE_CHANNELS`).
 
+Two optional profile fields give each case a project badge. `account_tags` maps an account to a tag, and that tag replaces a generic `Other` or `Tools`. `tag_badges` gives a tag its `bg` and `fg` hex colors and an `icon` (a base64 SVG or PNG data URI). Both go to Triage Web only when set:
+
+```json
+{
+  "account_tags": {"acme.slack.com": "Acme", "alex@acme.example": "Acme"},
+  "tag_badges": {"Acme": {"bg": "#112233", "fg": "#ffffff", "icon": "data:image/svg+xml;base64,PHN2Zy8+"}}
+}
+```
+
 ## One run
 
 `run.sh` holds `~/.local/state/inbox-rank/run.lock`, writes a run folder under `~/.local/state/inbox-rank/`, and runs:

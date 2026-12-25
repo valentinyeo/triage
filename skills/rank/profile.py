@@ -4,6 +4,8 @@ import re
 
 PROFILE_PATH = os.environ.get("TRIAGE_RANK_PROFILE") or os.path.expanduser("~/.config/triage/rank-profile.json")
 CONFIG_DIR = os.path.expanduser("~/.config/triage")
+BADGE_COLOR = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+BADGE_ICONS = ("data:image/svg+xml;base64,", "data:image/png;base64,")
 DEFAULT_PROFILE = {
     "accounts": [],
     "calendars": [],
@@ -23,6 +25,8 @@ DEFAULT_PROFILE = {
         "Other": "Everything else",
     },
     "calendar_tag_rules": [],
+    "account_tags": {},
+    "tag_badges": {},
     "priority": {"source": {}, "people": []},
 }
 
@@ -115,6 +119,31 @@ def tags(path=None):
 def calendar_tag_rules(path=None):
     raw = load_profile(path).get("calendar_tag_rules")
     return list(raw) if isinstance(raw, list) else []
+
+
+def account_tags(path=None):
+    raw = load_profile(path).get("account_tags")
+    if not isinstance(raw, dict):
+        return {}
+    pairs = ((account.strip().lower(), tag.strip()) for account, tag in raw.items() if isinstance(tag, str))
+    return {account: tag for account, tag in pairs if account and tag}
+
+
+def badge(raw):
+    if not isinstance(raw, dict):
+        return {}
+    out = {key: raw[key] for key in ("bg", "fg") if isinstance(raw.get(key), str) and BADGE_COLOR.fullmatch(raw[key])}
+    if isinstance(raw.get("icon"), str) and raw["icon"].startswith(BADGE_ICONS):
+        out["icon"] = raw["icon"]
+    return out
+
+
+def tag_badges(path=None):
+    raw = load_profile(path).get("tag_badges")
+    if not isinstance(raw, dict):
+        return {}
+    badges = ((tag.strip(), badge(value)) for tag, value in raw.items())
+    return {tag: value for tag, value in badges if tag and value}
 
 
 def priority(path=None):

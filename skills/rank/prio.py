@@ -235,6 +235,18 @@ def tag_name(value):
     return re.sub(r"\s*\(.*?\)", "", str(value or "")).strip()[:30] or "Other"
 
 
+def resolve_tag(raw_tag, row, account_map=None):
+    tag = tag_name(raw_tag)
+    account = str(row.get("account") or "").strip().lower()
+    mapped = (profile.account_tags() if account_map is None else account_map).get(account)
+    if mapped:
+        if tag in ("", "Other"):
+            return mapped
+        if tag == "Tools" and (row.get("source") == "slack" or account != "whatsapp"):
+            return mapped
+    return tag
+
+
 def parse_due(value):
     try:
         return date.fromisoformat(str(value)[:10])
@@ -287,6 +299,7 @@ def is_resolved(a, x, turn, promise_open):
 
 def build(rows, judged, now, today):
     out_rows = []
+    acct_tags = profile.account_tags()
     for x in rows:
         a = judged.get(x["id"])
         if not a or (x.get("source") == "fireflies" and age_days(x, now) > MEETING_DAYS):
@@ -329,7 +342,7 @@ def build(rows, judged, now, today):
             row["why"] = "resolved"
         row.update({"url": member_url(x), "u": round(u), "i": round(i), "u_why": str(a.get("u_why") or "")[:60], "i_why": str(a.get("i_why") or "")[:60],
                     "mine": round(mine, 2), "act": round(max(float(a.get("act", mine)), 0.9 if vip else 0.0), 2), "know": round(float(a.get("know", 0)), 2),
-                    "tag": tag_name(a.get("tag")), "due": due.isoformat() if due else None,
+                    "tag": resolve_tag(a.get("tag"), x, acct_tags), "due": due.isoformat() if due else None,
                     "due_why": str(a.get("due_why") or x.get("promise") or "")[:80],
                     "case": " ".join(str(x.get("subject") or "").split())[:80]})
         base = combined(u, i, mine)
