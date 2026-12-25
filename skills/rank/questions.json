@@ -15,7 +15,7 @@
     "money_or_deadline": {
       "type": "noul",
       "instructions": "Does ignoring this cost money, access or a deadline within 14 days?",
-      "criteria": "Yes for unpaid invoices, renewals they may not want, expiring domains, account closures, legal or tax dates. No for receipts of payments already taken and for marketing 'last chance' offers."
+      "criteria": "Yes for unpaid invoices, renewals they may not want, expiring domains, account closures, legal or tax dates. No for receipts of payments already taken and for marketing 'last chance' offers. No for phishing or spoofed-sender scams where an urgent billing or suspension email comes from an unrelated domain."
     },
     "client": {
       "type": "noul",
@@ -25,12 +25,12 @@
     "security": {
       "type": "noul",
       "instructions": "Is this a sign someone else may be in one of the owner's accounts?",
-      "criteria": "Yes only for a login, access grant or device they may not have made themselves. A login code they clearly asked for is No."
+      "criteria": "Yes only for a login, access grant or device they may not have made themselves. A login code they clearly asked for is No. No for phishing or spoofed-sender alerts from an unrelated domain."
     },
     "noise": {
       "type": "noul",
       "instructions": "Can this be archived unread without any loss?",
-      "criteria": "Never Yes for a real message from a paying client, even when the owner is only in copy. Yes for promotions, newsletters, social digests, used login codes, terms updates, repeated CI failure mails and receipts that a bookkeeping rule already forwards."
+      "criteria": "Never Yes for a real message from a paying client, even when the owner is only in copy. Yes for promotions, newsletters, social digests, used login codes, terms updates, repeated CI failure mails and receipts that a bookkeeping rule already forwards. Yes for phishing or spam claiming a major vendor from an unrelated sender domain."
     },
     "category": {
       "type": "choice",

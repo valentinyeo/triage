@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import identities
 import jev
+import judge_main
 import meeting_invites
 import meeting_notes
 import prio
@@ -131,6 +132,7 @@ def sweep(account, today, client, used):
     people = [t for t in threads if not (set(t.get("labels") or []) & SKIP_LABELS)
               and not meeting_notes.is_meeting_notes(" ".join(t.get("participants") or []), t.get("subject"))
               and not meeting_invites.is_past_invitation(t.get("subject"), now=now, message_count=t.get("message_count"))
+              and not judge_main.is_phishing(t)
               and not all(AUTOMATED.search(p or "") for p in (t.get("participants") or []) if p not in prio_me())][:OPEN_CAP]
 
     def body(t):

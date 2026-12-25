@@ -34,6 +34,8 @@ A source that fails (a mail login, Fireflies, the calendar) becomes a `failed` e
 
 Gemini meeting notes (`gemini-notes@google.com`) are only surfaced when the owner has a task in `Suggested next steps`, and Jev judges their task list instead of the truncated notes (`meeting_notes.py`).
 
+A single-message email that names a major vendor from an unrelated domain counts as phishing (`phishing.py`): it is scored as noise without a Jev call and left out of the deadline sweep. It is never archived in Superhuman.
+
 ## Keys
 
 - Jev: 1Password item "Jev for Triage Openrouter" through `yeo-key`. Every call is logged with its cost in the run's `jev-cost.log`; answers are cached for two days by content hash in `jev-cache.json`.
