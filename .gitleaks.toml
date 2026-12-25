@@ -17,7 +17,12 @@ secretGroup = 1
 entropy = 4.0
 keywords = ["token", "secret", "key", "password"]
 
-[[allowlists]]
+[[rules.allowlists]]
+description = "Fixed fake bridge tokens in the wa-bridge tests"
+regexTarget = "secret"
+regexes = ['''^test-(read|send)-token[0-9a-z-]+$''']
+
+[allowlist]
 description = "Fixed fake bridge tokens in the wa-bridge tests"
 regexTarget = "secret"
 regexes = ['''^test-(read|send)-token[0-9a-z-]+$''']
