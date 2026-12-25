@@ -843,63 +843,118 @@ func telegramMedia(m *tg.Message) (telegramFile, tg.InputFileLocationClass, int)
 	return telegramFile{}, nil, 0
 }
 
+type telegramFileFetcher interface {
+	UploadGetFile(ctx context.Context, request *tg.UploadGetFileRequest) (tg.UploadFileClass, error)
+}
+
+func downloadTelegramMedia(ctx context.Context, location tg.InputFileLocationClass, home telegramFileFetcher, openDC func(context.Context, int) (telegramFileFetcher, func(), error), output io.Writer) (int64, string, error) {
+	api := home
+	const chunk = 512 * 1024
+	offset := int64(0)
+	migrations := 0
+	var closeMigrated func()
+	defer func() {
+		if closeMigrated != nil {
+			closeMigrated()
+		}
+	}()
+	for {
+		result, err := api.UploadGetFile(ctx, &tg.UploadGetFileRequest{Location: location, Offset: offset, Limit: chunk, Precise: true})
+		if err != nil {
+			if rpc, ok := tgerr.As(err); ok && rpc.Type == "FILE_MIGRATE" && migrations < 2 {
+				migrations++
+				nextAPI, closeFn, dcErr := openDC(ctx, rpc.Argument)
+				if dcErr != nil {
+					return 0, "client.DC", dcErr
+				}
+				if closeMigrated != nil {
+					closeMigrated()
+				}
+				closeMigrated = closeFn
+				api = nextAPI
+				continue
+			}
+			return 0, "upload.getFile", err
+		}
+		part, ok := result.(*tg.UploadFile)
+		if !ok {
+			return 0, "upload.getFile.result", errTelegramUnavailable
+		}
+		if len(part.Bytes) > 0 {
+			if _, err := output.Write(part.Bytes); err != nil {
+				return 0, "output.write", err
+			}
+			offset += int64(len(part.Bytes))
+		}
+		if len(part.Bytes) < chunk {
+			if offset == 0 {
+				return 0, "upload.getFile.empty", errTelegramUnavailable
+			}
+			return offset, "", nil
+		}
+	}
+}
+
 func (c *gotdTelegramClient) Download(ctx context.Context, chat string, id int, output io.Writer) (telegramFile, error) {
+	kind, _, _ := splitTelegramChat(chat)
+	if kind == "" {
+		kind = "unknown"
+	}
+	fail := func(step string, err error) (telegramFile, error) {
+		class := fmt.Sprintf("%T", err)
+		if rpc, ok := tgerr.As(err); ok {
+			class = rpc.Type
+		}
+		log.Printf("telegram download step=%s kind=%s err=%s", step, kind, class)
+		var flood *telegramFailure
+		if errors.As(err, &flood) {
+			return telegramFile{}, err
+		}
+		return telegramFile{}, telegramRPCError(err)
+	}
 	peer, err := c.peer(ctx, chat)
 	if err != nil {
-		return telegramFile{}, err
+		return fail("peer", err)
 	}
 	ids := []tg.InputMessageClass{&tg.InputMessageID{ID: id}}
 	var result tg.MessagesMessagesClass
+	step := "messages.getMessages"
 	if channel, ok := peer.(*tg.InputPeerChannel); ok {
+		step = "channels.getMessages"
 		result, err = c.client.API().ChannelsGetMessages(ctx, &tg.ChannelsGetMessagesRequest{Channel: &tg.InputChannel{ChannelID: channel.ChannelID, AccessHash: channel.AccessHash}, ID: ids})
 	} else {
 		result, err = c.client.API().MessagesGetMessages(ctx, ids)
 	}
 	if err != nil {
-		return telegramFile{}, telegramRPCError(err)
+		return fail(step, err)
 	}
 	page, ok := result.AsModified()
 	if !ok {
-		return telegramFile{}, errTelegramUnavailable
+		return fail("messages.result", errTelegramUnavailable)
 	}
 	for _, raw := range page.GetMessages() {
 		m, ok := raw.(*tg.Message)
 		if !ok || m.ID != id || telegramPeer(m.PeerID) != chat {
 			continue
 		}
-		file, location, dc := telegramMedia(m)
+		file, location, _ := telegramMedia(m)
 		if location == nil {
 			break
 		}
-		conn, err := c.client.DC(ctx, dc, 1)
-		if err != nil {
-			return telegramFile{}, telegramRPCError(err)
-		}
-		defer conn.Close()
-		api := tg.NewClient(conn)
-		const chunk = 512 * 1024
-		for offset := int64(0); ; {
-			result, err := api.UploadGetFile(ctx, &tg.UploadGetFileRequest{Location: location, Offset: offset, Limit: chunk, Precise: true})
+		written, failedStep, err := downloadTelegramMedia(ctx, location, c.client.API(), func(ctx context.Context, dcID int) (telegramFileFetcher, func(), error) {
+			conn, err := c.client.DC(ctx, dcID, 1)
 			if err != nil {
-				return telegramFile{}, telegramRPCError(err)
+				return nil, nil, err
 			}
-			part, ok := result.(*tg.UploadFile)
-			if !ok {
-				return telegramFile{}, errTelegramUnavailable
-			}
-			if _, err := output.Write(part.Bytes); err != nil {
-				return telegramFile{}, errTelegramUnavailable
-			}
-			offset += int64(len(part.Bytes))
-			if len(part.Bytes) < chunk || file.Size > 0 && offset >= file.Size {
-				if file.Size > 0 && offset != file.Size {
-					return telegramFile{}, errTelegramUnavailable
-				}
-				return file, nil
-			}
+			return tg.NewClient(conn), func() { conn.Close() }, nil
+		}, output)
+		if err != nil {
+			return fail(failedStep, err)
 		}
+		file.Size = written
+		return file, nil
 	}
-	return telegramFile{}, errTelegramUnavailable
+	return fail("media.missing", errTelegramUnavailable)
 }
 
 func (c *gotdTelegramClient) Avatar(ctx context.Context, chat string) ([]byte, int64, bool, error) {
