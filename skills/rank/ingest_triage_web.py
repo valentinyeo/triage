@@ -296,7 +296,9 @@ def payload(folder):
     bodies = thread_bodies(folder)
     topics = [r for r in priorities.get("items") or [] if usable(r)]
     run_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {
+    badges = profile.tag_badges()
+    acct_tags = profile.account_tags()
+    out = {
         "actions": actions(labels, [r for r in topics if r.get("resolved") is True], run_at),
         "items": [item(r, bodies) for r in ranked.get("items") or [] if usable(r)],
         "run": {"cost_usd": cost(folder), "id": os.path.basename(os.path.normpath(folder)), "state": "ok"},
@@ -304,6 +306,11 @@ def payload(folder):
         "todos": [todo(r) for r in todos.get("items") or [] if usable(r)],
         "topics": [topic(r) for r in topics],
     }
+    if badges:
+        out["tag_badges"] = badges
+    if acct_tags:
+        out["account_tags"] = acct_tags
+    return out
 
 
 def token():

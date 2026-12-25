@@ -19,7 +19,8 @@ Run each part that covers what you changed. Never run `go test` or `go build` on
    sys.path.insert(0, "skills/rank")
    from ingest_triage_web import BANDS, CATEGORIES
    p = json.load(open(sys.argv[1]))
-   assert set(p) == {"actions", "items", "run", "sources", "todos", "topics"}, sorted(p)
+   required = {"actions", "items", "run", "sources", "todos", "topics"}
+   assert required <= set(p) <= required | {"account_tags", "tag_badges"}, sorted(p)
    assert p["run"]["state"] == "ok" and p["run"]["id"] and p["run"]["cost_usd"] >= 0, p["run"]
    bad = [t["thread_id"] for t in p["topics"] if t.get("category") is not None and t["category"] not in CATEGORIES]
    bad += [i["thread_id"] for i in p["items"] if i["judgement"]["category"] not in CATEGORIES]
