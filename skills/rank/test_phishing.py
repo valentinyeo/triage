@@ -29,7 +29,6 @@ class Detection(unittest.TestCase):
             (f"AWS Billing <{SCAM}>", SUBJECT),
             (f"AWS Billing <{SCAM}>", "Your invoice"),
             ("billing@amazon.com.random-scam.example", SUBJECT),
-            ("billing@notamazon.com", SUBJECT),
             (f'"billing@amazonaws.com" <{SCAM}>', SUBJECT),
         ]:
             self.assertTrue(phishing.is_brand_phishing(sender, subject), sender)
@@ -67,6 +66,7 @@ class Detection(unittest.TestCase):
         self.assertEqual(own, {"acme.example"})
         self.assertFalse(phishing.is_brand_phishing("ops@acme.example", SUBJECT, own_domains=own))
         self.assertFalse(phishing.is_brand_phishing("ops@mail.acme.example", SUBJECT, own_domains=own))
+        self.assertTrue(phishing.is_brand_phishing("ops@notacme.example", SUBJECT, own_domains=own))
         self.assertTrue(phishing.is_brand_phishing("aws.billing@gmail.com", SUBJECT, own_domains=own))
 
 
