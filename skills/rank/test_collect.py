@@ -294,7 +294,7 @@ class HypertaskAccounts(ProfileTestCase):
         self.answer({None: inbox(note(42, "default comment")), home: inbox(note(42, "acme comment"))})
         out = collect.hypertask()
         self.assertIn((["hypertask", "--json", "inbox", "list"], home), self.calls)
-        self.assertEqual(sorted((r["account"], r["thread_id"]) for r in out), [("hypertask", "task-42"), (ACME_MAIL, "task-42")])
+        self.assertEqual(sorted((r["account"], r["thread_id"]) for r in out), sorted([("hypertask", "task-42"), (ACME_MAIL, "task-42")]))
         self.assertEqual({r["account"]: r["text"] for r in out},
                          {"hypertask": "CommentAdded: default comment", ACME_MAIL: "CommentAdded: acme comment"})
 
@@ -310,7 +310,7 @@ class HypertaskAccounts(ProfileTestCase):
         with open(os.path.join(folder, "ranked.json"), "w") as handle:
             json.dump({"items": ranked}, handle)
         out = {r["id"]: r for r in prio.items(folder)}
-        self.assertEqual(sorted(out), ["hypertask/task-42", f"{ACME_MAIL}/task-42"])
+        self.assertEqual(sorted(out), sorted(["hypertask/task-42", f"{ACME_MAIL}/task-42"]))
         self.assertEqual(out["hypertask/task-42"]["text"], "CommentAdded: default comment")
         self.assertEqual(out[f"{ACME_MAIL}/task-42"]["text"], "CommentAdded: acme comment")
         self.assertEqual(out[f"{ACME_MAIL}/task-42"]["full"][0]["x"], "acme comment")
@@ -320,7 +320,7 @@ class HypertaskAccounts(ProfileTestCase):
         home = self.profile(ACME_MAIL)
         self.answer({None: inbox(note(42, "default comment")), broken: RuntimeError("hypertask exit 1"), home: inbox(note(7, "acme comment"))})
         out = collect.hypertask()
-        self.assertEqual(sorted((r["account"], r["thread_id"]) for r in out), [("hypertask", "task-42"), (ACME_MAIL, "task-7")])
+        self.assertEqual(sorted((r["account"], r["thread_id"]) for r in out), sorted([("hypertask", "task-42"), (ACME_MAIL, "task-7")]))
 
     def test_all_accounts_failing_raises(self):
         home = self.profile(ACME_MAIL)

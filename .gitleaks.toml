@@ -19,13 +19,5 @@ keywords = ["token", "secret", "key", "password"]
 
 [[allowlists]]
 description = "Fixed fake bridge tokens in the wa-bridge tests"
+regexTarget = "secret"
 regexes = ['''^test-(read|send)-token[0-9a-z-]+$''']
-
-[[allowlists]]
-description = "Planted fake AWS pair in the TRIA-4 scanner test fixture, kept in history on purpose, dead at AWS"
-paths = ['''tria4-plant\.cfg''']
-
-[[allowlists]]
-description = "Upwork API key in an old CLAUDE.md revision, proven dead at api.upwork.com (IGSH-488)"
-regexTarget = "line"
-regexes = ['''(?i)^\s*-\s*Key:\s*`[^`]+`\s*\|\s*Callback:''']

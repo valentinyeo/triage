@@ -124,9 +124,9 @@ func testBridge(t *testing.T, handler func(mode whatsapp.Mode, args []string) (s
 }
 
 const (
-	readToken  = "test-read-token-0123456789abcdef"
-	sendToken  = "test-send-token-0123456789abcdef"
-	sendToken2 = "test-send-token2-0123456789abcde"
+	readToken  = "test-read-token"
+	sendToken  = "test-send-token"
+	sendToken2 = "test-send-token-2"
 )
 
 func mustJSONBytes(t *testing.T, v any) []byte {
