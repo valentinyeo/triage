@@ -233,8 +233,8 @@ class VipGate(ProfileTestCase):
         self.assertEqual(out[0]["from"], "Alice Carter")
         self.assertGreaterEqual(out[0]["score"], 90)
 
-    def recap(self, said="@Carol did the export finish? gotit", **extra):
-        row = focus_channel_row("1796205600.000400", "Carol: on it", 0.11,
+    def recap(self, said="@Carol did the export finish? gotit", needs_reply=0.11, **extra):
+        row = focus_channel_row("1796205600.000400", "Carol: on it", needs_reply,
                                 **dict({"from": "Carol", "why": "person waiting", "mention": False, "reply_to_me": False}, **extra))
         row["full"] = [{"f": "Standup Bot", "t": "2026-12-02T08:00:00Z", "x": "Alex: send the report, push the fix\nCarol: run the export"},
                        {"f": "Alice Carter", "t": "2026-12-02T09:55:00Z", "x": said}, {"f": "Carol", "t": "2026-12-02T10:00:00Z", "x": "on it"}]
