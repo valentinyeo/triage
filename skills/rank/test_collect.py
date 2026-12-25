@@ -233,6 +233,47 @@ class VipGate(ProfileTestCase):
         self.assertEqual(out[0]["from"], "Alice Carter")
         self.assertGreaterEqual(out[0]["score"], 90)
 
+    def recap(self, said="@Carol did the export finish? gotit", needs_reply=0.11, **extra):
+        row = focus_channel_row("1796205600.000400", "Carol: on it", needs_reply,
+                                **dict({"from": "Carol", "why": "person waiting", "mention": False, "reply_to_me": False}, **extra))
+        row["full"] = [{"f": "Standup Bot", "t": "2026-12-02T08:00:00Z", "x": "Alex: send the report, push the fix\nCarol: run the export"},
+                       {"f": "Alice Carter", "t": "2026-12-02T09:55:00Z", "x": said}, {"f": "Carol", "t": "2026-12-02T10:00:00Z", "x": "on it"}]
+        return row
+
+    def ranked(self, row, **answers):
+        return build([row], judged={row["id"]: dict({"act": 0.9, "mine": 0.9, "owes": 0.8}, **answers)})[0]
+
+    def test_vip_chat_with_a_teammate_under_a_recap_is_not_pinned(self):
+        out = self.ranked(self.recap())
+        self.assertIsNone(out["vip"])
+        self.assertEqual(out["score"], prio.combined(2, 2, 0.9))
+        self.assertEqual(out["why"], "action for you")
+
+    def test_vip_post_that_addresses_the_owner_is_still_pinned(self):
+        for row in (self.recap(mention=True), self.recap(reply_to_me=True), self.recap("Alex, is the report out?"), self.recap(needs_reply=0.5)):
+            with self.subTest(row=row):
+                self.assertIsNotNone(self.ranked(row)["vip"])
+
+    def test_waiting_label_follows_the_answers(self):
+        quiet = {"act": 0.2, "owes": 0.1}
+        for why, needs_reply, answers, expected in (
+                ("person waiting", 0.11, {"act": 0.5, "owes": 0}, "action for you"),
+                ("person waiting", 0.11, {"act": 0.1, "owes": 0.6}, "action for you"),
+                ("person waiting", 0.11, quiet, "update"),
+                ("person waiting · client", 0.11, quiet, "update · client"),
+                ("update", 0.11, {}, "action for you"),
+                ("client update", 0.11, {}, "client update"),
+                ("person waiting", 0.5, quiet, "person waiting"),
+                ("person waiting", 0.11, dict(quiet, resolved=0.9), "resolved")):
+            with self.subTest(why=why, answers=answers):
+                self.assertEqual(self.ranked(self.recap(why=why, needs_reply=needs_reply), **answers)["why"], expected)
+
+    def test_judge_says_person_waiting_only_when_a_reply_is_needed(self):
+        waiting = {"category": {"value": "person_waiting"}}
+        self.assertEqual(judge_main.why(dict(waiting, needs_reply={"p": 0.11})), "update")
+        self.assertEqual(judge_main.why(dict(waiting, needs_reply={"p": 0.11}, client={"p": 0.9})), "client")
+        self.assertEqual(judge_main.why(dict(waiting, needs_reply={"p": 0.5})), "person waiting")
+
 
 def inbox(*notes):
     return json.dumps({"user_notifications": list(notes)})

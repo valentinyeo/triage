@@ -287,6 +287,14 @@ def needs_action(a, x):
     return float(a.get("act", 0)) >= 0.5 or float(x.get("needs_reply") or 0) >= 0.5 or float(a.get("owes", 0)) >= 0.6
 
 
+def honest_why(label, a, x):
+    if not label or float(x.get("needs_reply") or 0) >= 0.5:
+        return label
+    yours = float(a.get("owes") or 0) >= 0.6 or float(a.get("act") or 0) >= 0.5
+    plain = "action for you" if yours else "update"
+    return " · ".join(plain if part in ("person waiting", "update") else part for part in str(label).split(" · "))
+
+
 def is_resolved(a, x, turn, promise_open):
     if x.get("source") not in ("mail", "slack", "whatsapp"):
         return False
@@ -330,7 +338,7 @@ def build(rows, judged, now, today):
         acting = needs_action(a, x)
         vip = not resolved and not is_bot and turn == "me" and acting and direct(x) and profile.vip_regex().search(sender_name(x.get("from")) or "") and age_days(x, now) <= VIP_DAYS
         focus = focus_post(x)
-        if not resolved and not is_bot and focus and not vip and acting and (mine >= 0.5 or bool(x.get("mention"))) and age_days({"last_message_at": focus["t"]}, now) <= VIP_DAYS:
+        if not resolved and not is_bot and focus and waits_on_owner(focus, x) and not vip and acting and (mine >= 0.5 or bool(x.get("mention"))) and age_days({"last_message_at": focus["t"]}, now) <= VIP_DAYS:
             vip, turn = True, "me"
             x["from"] = focus["f"]
         if vip:
@@ -338,8 +346,7 @@ def build(rows, judged, now, today):
         row = {k: x.get(k) for k in ("source", "account", "thread_id", "subject", "from", "why", "quote", "last_message_at", "unread", "noise", "text", "full")}
         row["vip"] = x.get("last_message_at") if vip else None
         row["resolved"] = resolved
-        if resolved:
-            row["why"] = "resolved"
+        row["why"] = "resolved" if resolved else honest_why(row["why"], a, x)
         row.update({"url": member_url(x), "u": round(u), "i": round(i), "u_why": str(a.get("u_why") or "")[:60], "i_why": str(a.get("i_why") or "")[:60],
                     "mine": round(mine, 2), "act": round(max(float(a.get("act", mine)), 0.9 if vip else 0.0), 2), "know": round(float(a.get("know", 0)), 2),
                     "tag": resolve_tag(a.get("tag"), x, acct_tags), "due": due.isoformat() if due else None,
@@ -379,6 +386,11 @@ def focus_post(x):
         elif vip_re.search(str(m.get("f") or "")):
             newest = m
     return newest
+
+
+def waits_on_owner(post, x):
+    return (float(x.get("needs_reply") or 0) >= 0.5 or bool(x.get("mention")) or bool(x.get("reply_to_me"))
+            or bool(profile.owner_regex().search(str(post.get("x") or ""))))
 
 
 def direct(x):
