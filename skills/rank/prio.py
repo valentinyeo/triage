@@ -310,13 +310,14 @@ def build(rows, judged, now, today):
             due = None
         if due and due < today and turn == "me":
             u = 4.0
-        if not resolved and x.get("reply_to_me") and turn == "me" and i >= 3 and not re.search(r"\bbot\b", str(x.get("from") or ""), re.I) and is_new({"last_message_at": x.get("last_message_at"), "u": 1}, now):
+        is_bot = bool(x.get("is_bot")) or bool(re.search(r"\bbot\b", str(x.get("from") or ""), re.I))
+        if not resolved and not is_bot and x.get("reply_to_me") and turn == "me" and i >= 3 and is_new({"last_message_at": x.get("last_message_at"), "u": 1}, now):
             u = max(u, 4.0)
             mine = max(mine, 0.9)
         acting = needs_action(a, x)
-        vip = not resolved and turn == "me" and acting and direct(x) and profile.vip_regex().search(sender_name(x.get("from")) or "") and age_days(x, now) <= VIP_DAYS
+        vip = not resolved and not is_bot and turn == "me" and acting and direct(x) and profile.vip_regex().search(sender_name(x.get("from")) or "") and age_days(x, now) <= VIP_DAYS
         focus = focus_post(x)
-        if not resolved and focus and not vip and acting and (mine >= 0.5 or bool(x.get("mention"))) and age_days({"last_message_at": focus["t"]}, now) <= VIP_DAYS:
+        if not resolved and not is_bot and focus and not vip and acting and (mine >= 0.5 or bool(x.get("mention"))) and age_days({"last_message_at": focus["t"]}, now) <= VIP_DAYS:
             vip, turn = True, "me"
             x["from"] = focus["f"]
         if vip:
