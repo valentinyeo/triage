@@ -36,6 +36,9 @@ type hub struct {
 	signal       *signalProvider
 	telegram     *telegramProvider
 	uploadLedger *slackUploadLedger
+	cohereKey    string
+	cohereURL    string
+	cohereClient *http.Client
 }
 
 func newHub(key string) *hub {
@@ -78,6 +81,7 @@ func main() {
 	teams := flag.String("slack-teams", "", "comma-separated Slack team ids")
 	waURL := flag.String("wa-url", "", "wa-bridge base URL; empty disables WhatsApp")
 	waKeyFile := flag.String("wa-key-file", "", "file containing the wa-bridge bearer key")
+	cohereKeyFile := flag.String("cohere-key-file", "", "file containing the Cohere API key; empty disables transcription")
 	signalURL := flag.String("signal-url", "", "loopback signal-cli HTTP URL; empty disables Signal")
 	signalDB := flag.String("signal-db", "", "SQLite history path; required when Signal is enabled")
 	telegramSession := flag.String("telegram-session", "", "private Telegram session file; requires telegram-app-file")
@@ -115,6 +119,12 @@ func main() {
 		}
 		h.waURL = u
 		h.waKey, err = readKey(*waKeyFile)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+	if *cohereKeyFile != "" {
+		h.cohereKey, err = readKey(*cohereKeyFile)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -235,6 +245,10 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		route = "react"
 	case "/v1/wazig/mark-read":
 		route = "mark-read"
+	case "/v1/wazig/transcribe":
+		route = "transcribe"
+	case "/v1/wazig/transcribe/status":
+		route = "transcribe-status"
 	}
 	timing = &requestTiming{methods: map[string]methodTiming{}}
 	r = r.WithContext(context.WithValue(r.Context(), timingKey{}, timing))
@@ -338,6 +352,14 @@ func (h *hub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.telegram != nil && (path == "telegram/link" || path == "telegram/link.png" || path == "telegram/password") {
 		h.telegram.linkRoute(w, r, path)
+		return
+	}
+	if path == "transcribe/status" && r.Method == http.MethodGet {
+		h.serveTranscribeStatus(w, r)
+		return
+	}
+	if path == "transcribe" && r.Method == http.MethodPost {
+		h.serveTranscribe(w, r)
 		return
 	}
 	chat := r.URL.Query().Get("chat")
