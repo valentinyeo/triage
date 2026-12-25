@@ -98,10 +98,20 @@ else
   echo '{"account":"fireflies","error":null,"items":[]}' >"$out/fireflies.json"
 fi
 python3 "$here/todos.py" "$out/todos.json" >&2 &
+pecunia_url="$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import profile; print(profile.pecunia_url())' "$here" 2>/dev/null || true)"
+pecunia_token="$(yeo-key "Pecunia Triage Token" PECUNIA_TRIAGE_TOKEN 2>/dev/null || true)"
+if [ -n "$pecunia_url" ] && [ -n "$pecunia_token" ]; then
+  pecunia_cf_id="$(yeo-key "Pecunia Access" CF_ACCESS_CLIENT_ID 2>/dev/null || yeo-key "Pecunia Access" username 2>/dev/null || true)"
+  pecunia_cf_secret="$(yeo-key "Pecunia Access" CF_ACCESS_CLIENT_SECRET 2>/dev/null || yeo-key "Pecunia Access" credential 2>/dev/null || true)"
+  PECUNIA_CASES_URL="$pecunia_url" PECUNIA_TRIAGE_TOKEN="$pecunia_token" PECUNIA_ACCESS_CLIENT_ID="$pecunia_cf_id" PECUNIA_ACCESS_CLIENT_SECRET="$pecunia_cf_secret" python3 "$here/pecunia.py" "$out/pecunia.json" >&2 &
+else
+  echo '{"account":"pecunia","error":null,"items":[]}' >"$out/pecunia.json"
+fi
 hypertask_due &
 wait
 placeholder "$out/fireflies.json" fireflies "fireflies crashed"
 placeholder "$out/todos.json" todo "todos crashed"
+placeholder "$out/pecunia.json" pecunia "pecunia crashed"
 python3 "$here/prio_jev.py" "$out" || echo "prio_jev failed, topics use cached judgements only" >&2
 python3 "$here/prio.py" merge "$out" >&2 || echo "prio merge failed, sending items without topics" >&2
 python3 "$here/summarize.py" "$out" >&2 || echo "summarize failed, ingesting without summaries" >&2

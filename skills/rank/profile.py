@@ -16,6 +16,7 @@ DEFAULT_PROFILE = {
     "mine_projects": [],
     "ssh_host": "",
     "triage_web_api_url": "",
+    "pecunia_url": "",
     "vip_pattern": "",
     "focus_channels": [],
     "context": "Inbox ranking for the workspace owner.",
@@ -83,6 +84,10 @@ def ssh_host(path=None):
 
 def triage_web_api_url(path=None):
     return str(load_profile(path).get("triage_web_api_url") or "")
+
+
+def pecunia_url(path=None):
+    return str(load_profile(path).get("pecunia_url") or "").strip()
 
 
 def vip_regex(path=None):

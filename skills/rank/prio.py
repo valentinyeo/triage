@@ -21,6 +21,11 @@ VIP_DAYS = 3
 FOCUS_CHANNELS = profile.focus_channels()
 FULL_KEEP = 5
 FULL_CHARS = 900
+CASE_TIERS = {
+    "now": {"score": 92.0, "u": 4, "i": 4, "mine": 0.95, "act": 0.95, "know": 0.9, "u_why": "today", "i_why": "finance obligation"},
+    "soon": {"score": 65.0, "u": 3, "i": 3, "mine": 0.85, "act": 0.85, "know": 0.8, "u_why": "this week", "i_why": "finance obligation"},
+    "fyi": {"score": 25.0, "u": 1, "i": 2, "mine": 0.3, "act": 0.2, "know": 0.8, "u_why": "someday", "i_why": "finance update"},
+}
 
 
 def my_identities():
@@ -99,6 +104,7 @@ def items(folder):
             x["text"] = mail_texts[key]
     rows += load(os.path.join(folder, "fireflies.json"), {}).get("items", [])
     rows += load(os.path.join(folder, "todos.json"), {}).get("items", [])
+    rows += load(os.path.join(folder, "pecunia.json"), {}).get("items", [])
     rows += hypertask_due(os.path.join(folder, "hypertask-due.json"))
     for path in sorted(glob.glob(os.path.join(folder, "deadlines-*.json"))):
         data = load(path, {})
@@ -305,17 +311,45 @@ def is_resolved(a, x, turn, promise_open):
     return float(a.get("resolved") or 0) >= 0.7
 
 
+def is_case(x):
+    return x.get("source") == "case" and x.get("urgency") in CASE_TIERS
+
+
+def case_score(urgency, due, today):
+    base = CASE_TIERS[urgency]["score"]
+    if urgency == "fyi" or not due:
+        return base
+    if urgency == "now" and (due - today).days <= 7:
+        return 100.0
+    return deadline_score(base, due, today)
+
+
+def case_row(x, now, today, acct_tags):
+    due = parse_due(x.get("due"))
+    row = {k: x.get(k) for k in ("source", "account", "thread_id", "subject", "from", "quote", "last_message_at", "unread", "text", "full")}
+    row.update({k: v for k, v in CASE_TIERS[x["urgency"]].items() if k != "score"})
+    row.update({"url": member_url(x), "why": x.get("why") or "finance alert", "noise": 0.0, "vip": None, "resolved": False, "turn": "me",
+                "tag": x.get("tag") or resolve_tag(None, x, acct_tags), "due": due.isoformat() if due else None, "due_why": "",
+                "case": " ".join(str(x.get("subject") or "").split())[:80], "score": case_score(x["urgency"], due, today)})
+    row["new"] = is_new(row, now)
+    row.update(latest_open([row]))
+    return row
+
+
 def build(rows, judged, now, today):
     out_rows = []
     acct_tags = profile.account_tags()
     for x in rows:
         a = judged.get(x["id"])
-        if not a or (x.get("source") == "fireflies" and age_days(x, now) > MEETING_DAYS):
+        if not is_case(x) and (not a or (x.get("source") == "fireflies" and age_days(x, now) > MEETING_DAYS)):
             continue
         for field in ("subject", "text"):
             if x.get(field):
                 x[field] = " ".join(re.sub(r"<[^>]*>", " ", str(x[field])).split())
         x["full"] = clean_full(x.get("full"))
+        if is_case(x):
+            out_rows.append(case_row(x, now, today, acct_tags))
+            continue
         u, i = level(a.get("u")), level(a.get("i"))
         try:
             mine = max(0.0, min(1.0, float(a.get("mine", 1))))
