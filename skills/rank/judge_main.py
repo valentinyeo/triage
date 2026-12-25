@@ -1,6 +1,7 @@
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -13,12 +14,55 @@ import superhuman
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ME = identities.my_emails()
-KEEP = ("source", "url", "subject", "from", "last_message_at", "message_count", "unread")
+KEEP = ("source", "url", "subject", "from", "last_message_at", "message_count", "unread", "is_bot")
 CALENDARS = tuple(profile.calendars())
 FLAGS = (("needs_reply", "waiting on you"), ("money_or_deadline", "money or deadline"), ("client", "client"), ("security", "security"))
 NOTES_LIMIT = 20000
 NOTES_WHY = "meeting notes (no tasks for you)"
 PAST_INVITE_WHY = "past meeting invitation"
+BOT_NAME = re.compile(r"\bbot\b", re.I)
+BOT_REAL_PERSON_CEILING = 0.35
+PERSON_CATEGORIES = {"person_waiting", "client_update"}
+
+
+def is_bot_item(sender_name, item=None, answers=None):
+    if isinstance(item, dict) and item.get("is_bot"):
+        return True
+    if BOT_NAME.search(str(sender_name or "")):
+        return True
+    if isinstance(answers, dict):
+        real_person = float((answers.get("real_person") or {}).get("p", 1.0))
+        category = (answers.get("category") or {}).get("value")
+        if real_person < BOT_REAL_PERSON_CEILING and category in PERSON_CATEGORIES:
+            return True
+    return False
+
+
+def normalize_bot_answers(answers, sender_name, item=None):
+    if not isinstance(answers, dict) or "error" in answers:
+        return answers
+    if not is_bot_item(sender_name, item, answers):
+        return answers
+    out = dict(answers)
+    cat = dict(out.get("category") or {})
+    probs = {k: v for k, v in (cat.get("probs") or {}).items() if k not in PERSON_CATEGORIES}
+    current = cat.get("value")
+    if current in PERSON_CATEGORIES or not current:
+        picked = max(probs, key=probs.get) if probs else "notification"
+        cat["value"] = picked
+        cat["probs"] = probs or {picked: 1.0}
+        out["category"] = cat
+    real_p = float((out.get("real_person") or {}).get("p", 0.0))
+    out["real_person"] = {"p": min(real_p, 0.1)}
+    out["needs_reply"] = {"p": 0.0}
+    money_p = float((out.get("money_or_deadline") or {}).get("p", 0.0))
+    security_p = float((out.get("security") or {}).get("p", 0.0))
+    if money_p < 0.6 and security_p < 0.6:
+        noise_p = float((out.get("noise") or {}).get("p", 0.0))
+        client_p = float((out.get("client") or {}).get("p", 0.0))
+        out["noise"] = {"p": max(noise_p, 0.7)}
+        out["client"] = {"p": min(client_p, 0.2)}
+    return out
 
 
 def questions():
@@ -93,6 +137,8 @@ def mail(account, out, limit):
             nxt += 1
         if "error" in a:
             continue
+        if not skip:
+            a = normalize_bot_answers(a, s["from"], t)
         items.append({"thread_id": t["thread_id"], "subject": t.get("subject"), "from": s["from"], "last_message_at": t.get("last_message_at"),
                       "message_count": t.get("message_count"), "unread": "UNREAD" in (t.get("labels") or []), "answers": a, "why": label or why(a)})
     errors = sum(1 for a in answers if "error" in a)
@@ -110,6 +156,7 @@ def messages(name, folder):
     for r, a in zip(rows, answers):
         if "error" in a:
             continue
+        a = normalize_bot_answers(a, r.get("from"), r)
         item = {k: r.get(k) for k in KEEP}
         item.update({"thread_id": r["thread_id"], "account": r["account"], "answers": a, "why": why(a)})
         items.append(item)

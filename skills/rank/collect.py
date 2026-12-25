@@ -196,6 +196,7 @@ def slack_mine(project, floor):
             "mention": any(mention_tag in (r.get("text") or "") for r in rows),
             "top_level": group["top_level"],
             "reply_to_me": any(r["message"].get("user") in me_slack or r.get("sender") == owner_full for r in rows[1:]),
+            "is_bot": bool(rows[0]["message"].get("bot_id")) or bool(re.search(r"\bbot\b", rows[0].get("sender") or "", re.I)),
             "from": rows[0].get("sender") or "",
             "last_message_at": rows[0]["time_utc"],
             "message_count": len(rows),
