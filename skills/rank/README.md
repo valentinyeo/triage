@@ -22,11 +22,21 @@ Two optional profile fields give each case a project badge. `account_tags` maps 
 1. `collect.py`: Slack, WhatsApp and Hypertask threads through `triage-cli` and `hypertask`. Hypertask reads the default login as account `hypertask`, plus every extra login under `~/.config/triage-rank/hypertask-profiles/<account>/.hypertask/config.json` (run with `HOME` set to that folder, account = folder name). Each account is capped on its own; one failing account is skipped.
 2. `judge_main.py`: Jev judges Slack, WhatsApp, Hypertask, the mail accounts from `profile.py` (Superhuman) and the configured calendars (`gws`), in parallel. `identities.py` loads the owner's mail accounts from `profile.py`.
 3. `combine.py`: one score per thread into `ranked.json`.
-4. `fireflies.py`, `todos.py` and Hypertask tasks with a due date, then `prio_jev.py` (Jev priority questions) and `prio.py merge` into `priorities.json`. Every email thread, Slack thread, chat, task and todo stays its own item; a todo copied from a Slack thread folds into that thread. A VIP message is pinned to the top only when it asks the owner to act.
+4. `fireflies.py`, `todos.py`, `pecunia.py` and Hypertask tasks with a due date, then `prio_jev.py` (Jev priority questions) and `prio.py merge` into `priorities.json`. Every email thread, Slack thread, chat, task and todo stays its own item; a todo copied from a Slack thread folds into that thread. A VIP message is pinned to the top only when it asks the owner to act.
 5. `summarize.py`: writes a short situation summary and a headline for up to 40 active topics into `priorities.json`, through `google/gemini-2.5-flash-lite` on OpenRouter (`TRIAGE_SUMMARY_MODEL` overrides it). The headline goes in `case`; `subject` keeps the original channel or mail subject. It speaks to the owner as "you" and leads with their open tasks. An unusable answer is asked for once more; a topic whose call still fails is sent without a summary.
 6. `ingest_triage_web.py`: builds the `InboxDataSchema` payload and POSTs it.
 
 The 45-day deadline sweep is cached for an hour in `~/.local/state/inbox-rank/deadlines-cache.json`, and `prio_jev.py` keeps each thread's Jev judgement in `~/.local/state/inbox-rank/prio-judge-cache.json` keyed on the day and the thread's own content, so only new or changed threads cost Jev calls. `summarize.py` keeps summaries for 7 days in `~/.local/state/inbox-rank/summaries-cache.json` (`TRIAGE_SUMMARY_CACHE` overrides it), keyed on the thread's messages.
+
+`pecunia.py` reads open finance cases from the endpoint in the profile field `pecunia_url` (for example `https://finance.example.com/app/triage/cases`). Each case carries its own urgency, so `prio.py` scores it from a fixed table and it never goes to Jev:
+
+| Urgency | Score | With a due date |
+|---|---|---|
+| `now` | 92 | 100 when overdue or due within 7 days |
+| `soon` | 65 | 75 within 7 days, 80 within 2 days, 90 when overdue |
+| `fyi` | 25 | 25 |
+
+Without a URL or token the step is skipped, and Pecunia is listed in `sources` only when it returned cases or an error. `summarize.py` sends case text to OpenRouter, like every other topic.
 
 A source that fails (a mail login, Fireflies, the calendar) becomes a `failed` entry in the payload's `sources` and the run goes on. Without a Fireflies key, Fireflies is skipped and reported as ok with no items. The run stops only when nothing was ranked or the ingest fails.
 
@@ -39,6 +49,7 @@ A single-message email that names a major vendor from an unrelated domain counts
 ## Keys
 
 - Jev: 1Password item "Jev for Triage Openrouter" through `yeo-key`. Every call is logged with its cost in the run's `jev-cost.log`; answers are cached for two days by content hash in `jev-cache.json`.
+- Pecunia: 1Password item "Pecunia Triage Token" (`PECUNIA_TRIAGE_TOKEN`). Behind Cloudflare Access, also "Pecunia Access" (`CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`).
 - Triage Web: `TRIAGE_WEB_INGEST_TOKEN`, else `~/.config/triage-web/ingest-token`. `TRIAGE_WEB_API_URL` overrides the API.
 - Wazig hub events: 1Password item "Triage Hub Wazig" (`WAZIG_HUB_URL`, `WAZIG_HUB_TOKEN`).
 

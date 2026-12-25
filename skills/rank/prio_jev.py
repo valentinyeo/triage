@@ -262,7 +262,7 @@ def main():
     used = set()
     sync_deadlines(folder, identities.accounts(), today, client, login, used)
     jev.report("deadline sweep")
-    rows = prio.items(folder)
+    rows = [x for x in prio.items(folder) if not prio.is_case(x)]
     texts = {}
     for path in os.listdir(folder):
         if path.startswith("deadlines-") and path.endswith(".json"):

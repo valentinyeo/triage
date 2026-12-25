@@ -255,6 +255,9 @@ def health_files(folder):
     files += [(f"{file_stem(a)}.json", "mail") for a in identities.accounts()]
     files += [(name, "calendar") for name in sorted(os.listdir(folder)) if name.startswith("calendar-") and name.endswith(".json")]
     files += [("fireflies.json", "fireflies"), ("todos.json", "todo")]
+    pecunia = load(os.path.join(folder, "pecunia.json"), {}) or {}
+    if pecunia.get("items") or pecunia.get("error"):
+        files.append(("pecunia.json", "case"))
     return files
 
 
