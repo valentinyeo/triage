@@ -49,6 +49,7 @@ var valueFlags = map[string]bool{
 	"project":   true,
 	"limit":     true,
 	"hours":     true,
+	"pages":     true,
 	"count":     true,
 	"thread":    true,
 	"max":       true,
@@ -228,6 +229,8 @@ func cmdSlack(sub string, args []string) {
 		cmdSlackChannels(args)
 	case "inbox":
 		cmdSlackInbox(args)
+	case "mine":
+		cmdSlackMine(args)
 	case "search":
 		cmdSlackSearch(args)
 	case "thread":

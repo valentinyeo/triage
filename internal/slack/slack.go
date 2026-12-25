@@ -289,6 +289,7 @@ type SearchHit struct {
 	} `json:"channel"`
 	Username  string `json:"username"`
 	User      string `json:"user"`
+	BotID     string `json:"bot_id"`
 	TS        string `json:"ts"`
 	Text      string `json:"text"`
 	Permalink string `json:"permalink"`
