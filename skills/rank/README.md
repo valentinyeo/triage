@@ -14,11 +14,12 @@ Personal accounts, calendars, VIP rules, tags, and context live outside git in `
 2. `judge_main.py`: Jev judges Slack, WhatsApp, Hypertask, the mail accounts from `profile.py` (Superhuman) and the configured calendars (`gws`), in parallel. `identities.py` loads the owner's mail accounts from `profile.py`.
 3. `combine.py`: one score per thread into `ranked.json`.
 4. `fireflies.py`, `todos.py` and Hypertask tasks with a due date, then `prio_jev.py` (Jev priority questions) and `prio.py merge` into `priorities.json`. Every email thread, Slack thread, chat, task and todo stays its own item; a todo copied from a Slack thread folds into that thread. A VIP message is pinned to the top only when it asks the owner to act.
-5. `ingest_triage_web.py`: builds the `InboxDataSchema` payload and POSTs it.
+5. `summarize.py`: writes a short situation summary and a headline for up to 40 active topics into `priorities.json`, through `google/gemini-2.5-flash-lite` on OpenRouter (`TRIAGE_SUMMARY_MODEL` overrides it). The headline goes in `case`; `subject` keeps the original channel or mail subject. A topic whose call fails is sent without a summary.
+6. `ingest_triage_web.py`: builds the `InboxDataSchema` payload and POSTs it.
 
-The 45-day deadline sweep is cached for an hour in `~/.local/state/inbox-rank/deadlines-cache.json`, and `prio_jev.py` keeps each thread's Jev judgement in `~/.local/state/inbox-rank/prio-judge-cache.json` keyed on the day and the thread's own content, so only new or changed threads cost Jev calls.
+The 45-day deadline sweep is cached for an hour in `~/.local/state/inbox-rank/deadlines-cache.json`, and `prio_jev.py` keeps each thread's Jev judgement in `~/.local/state/inbox-rank/prio-judge-cache.json` keyed on the day and the thread's own content, so only new or changed threads cost Jev calls. `summarize.py` keeps summaries for 7 days in `~/.local/state/inbox-rank/summaries-cache.json` (`TRIAGE_SUMMARY_CACHE` overrides it), keyed on the thread's messages.
 
-A source that fails (a mail login, Fireflies, the calendar) becomes a `failed` entry in the payload's `sources` and the run goes on. The run stops only when nothing was ranked or the ingest fails.
+A source that fails (a mail login, Fireflies, the calendar) becomes a `failed` entry in the payload's `sources` and the run goes on. Without a Fireflies key, Fireflies is skipped and reported as ok with no items. The run stops only when nothing was ranked or the ingest fails.
 
 `ingest_triage_web.py <folder> --dry-run` writes `payload.json` into the folder and sends nothing.
 
