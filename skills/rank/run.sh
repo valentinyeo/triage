@@ -91,7 +91,12 @@ if ! jq -e '(.items | length) > 0' "$out/ranked.json" >/dev/null 2>&1; then
 fi
 
 echo "stage prio" >&2
-FIREFLIES_API_KEY="$(yeo-key Fireflies FIREFLIES_API_KEY 2>/dev/null || true)" python3 "$here/fireflies.py" "$out/fireflies.json" >&2 &
+ff_key="$(yeo-key Fireflies FIREFLIES_API_KEY 2>/dev/null || true)"
+if [ -n "$ff_key" ]; then
+  FIREFLIES_API_KEY="$ff_key" python3 "$here/fireflies.py" "$out/fireflies.json" >&2 &
+else
+  echo '{"account":"fireflies","error":null,"items":[]}' >"$out/fireflies.json"
+fi
 python3 "$here/todos.py" "$out/todos.json" >&2 &
 hypertask_due &
 wait
@@ -99,6 +104,7 @@ placeholder "$out/fireflies.json" fireflies "fireflies crashed"
 placeholder "$out/todos.json" todo "todos crashed"
 python3 "$here/prio_jev.py" "$out" || echo "prio_jev failed, topics use cached judgements only" >&2
 python3 "$here/prio.py" merge "$out" >&2 || echo "prio merge failed, sending items without topics" >&2
+python3 "$here/summarize.py" "$out" >&2 || echo "summarize failed, ingesting without summaries" >&2
 
 echo "stage ingest" >&2
 python3 "$here/ingest_triage_web.py" "$out" || { echo "run failed at ingest" >&2; exit 1; }
