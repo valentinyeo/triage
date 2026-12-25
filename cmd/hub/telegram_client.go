@@ -906,6 +906,9 @@ func (c *gotdTelegramClient) Download(ctx context.Context, chat string, id int, 
 			class = rpc.Type
 		}
 		log.Printf("telegram download step=%s kind=%s err=%s", step, kind, class)
+		if errors.Is(err, errTelegramMediaNotFound) {
+			return telegramFile{}, err
+		}
 		var flood *telegramFailure
 		if errors.As(err, &flood) {
 			return telegramFile{}, err
@@ -954,7 +957,7 @@ func (c *gotdTelegramClient) Download(ctx context.Context, chat string, id int, 
 		file.Size = written
 		return file, nil
 	}
-	return fail("media.missing", errTelegramUnavailable)
+	return fail("media.missing", errTelegramMediaNotFound)
 }
 
 func (c *gotdTelegramClient) Avatar(ctx context.Context, chat string) ([]byte, int64, bool, error) {

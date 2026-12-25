@@ -119,6 +119,7 @@ type telegramFailure struct {
 func (e *telegramFailure) Error() string { return "Telegram rate limited" }
 
 var errTelegramPassword = errors.New("telegram password invalid")
+var errTelegramMediaNotFound = errors.New("Telegram media not found")
 var errTelegramUnavailable = errors.New("Telegram unavailable")
 
 func telegramError(w http.ResponseWriter, err error) {
@@ -130,6 +131,10 @@ func telegramError(w http.ResponseWriter, err error) {
 	}
 	if errors.Is(err, errTelegramPassword) {
 		fail(w, http.StatusUnauthorized, "telegram password invalid")
+		return
+	}
+	if errors.Is(err, errTelegramMediaNotFound) {
+		fail(w, http.StatusNotFound, "Telegram media not found")
 		return
 	}
 	fail(w, http.StatusBadGateway, "Telegram unavailable")
