@@ -52,6 +52,24 @@ def iso(epoch):
     return datetime.datetime.fromtimestamp(float(epoch), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def format_reactions(reactions, my_users=None, owner_name=None):
+    users_mine = profile.my_slack_ids() if my_users is None else set(my_users)
+    owner = owner_name or profile.owner_name()
+    parts = []
+    for reaction in reactions or []:
+        if not isinstance(reaction, dict):
+            continue
+        name = str(reaction.get("name") or "").strip()
+        if not name:
+            continue
+        users = set(reaction.get("users") or [])
+        if users - users_mine or (not users and (reaction.get("count") or 0) > 0):
+            parts.append(f"other reacted :{name}:")
+        if users & users_mine:
+            parts.append(f"{owner} reacted :{name}:")
+    return f" [{'; '.join(parts)}]" if parts else ""
+
+
 def projects():
     return [line for line in run(["triage-cli", "projects"]).splitlines() if line and not line.startswith(" ")]
 
@@ -182,9 +200,9 @@ def slack_mine(project, floor):
             "last_message_at": rows[0]["time_utc"],
             "message_count": len(rows),
             "unread": None,
-            "text": " | ".join(f"{r.get('sender')}: {' '.join((r.get('text') or '').split())[:600]}" for r in rows[:3])[:MINE_TEXT_CAP],
+            "text": " | ".join(f"{r.get('sender')}: {' '.join((r.get('text') or '').split())[:600]}{format_reactions(r['message'].get('reactions'), me_slack, owner_short)}" for r in rows[:3])[:MINE_TEXT_CAP],
             "ts": rows[0]["message"]["ts"],
-            "full": [{"f": r.get("sender") or "", "t": r.get("time_utc") or "", "x": (r.get("text") or "")[:FULL_CAP]} for r in reversed(rows[:FULL_MESSAGES])],
+            "full": [{"f": r.get("sender") or "", "t": r.get("time_utc") or "", "x": (r.get("text") or "")[:FULL_CAP] + format_reactions(r["message"].get("reactions"), me_slack, owner_short)} for r in reversed(rows[:FULL_MESSAGES])],
         }
     return out
 
@@ -212,8 +230,11 @@ def whatsapp():
             chat = row.get("chat") or {}
             jid = chat.get("jid") or message.get("ChatJID") or ""
             account = chat.get("account") or message.get("account") or ""
-            entry = chats.setdefault((account, jid), {"name": chat.get("name") or message.get("ChatName") or "", "messages": []})
-            if not message.get("ReactionToID"):
+            entry = chats.setdefault((account, jid), {"name": chat.get("name") or message.get("ChatName") or "", "messages": [], "reactions": {}})
+            if message.get("ReactionToID"):
+                target = str(message.get("ReactionToID"))
+                entry["reactions"].setdefault(target, []).append((bool(message.get("FromMe")), str(message.get("Text") or "").strip()))
+            else:
                 entry["messages"].append(message)
     rows = []
     for (account, jid), chat in chats.items():
@@ -224,7 +245,19 @@ def whatsapp():
         last = messages[-1]
         inbound = [message for message in messages if not message.get("FromMe")]
         number = jid.split("@")[0]
-        lines = [f"{owner if message.get('FromMe') else message.get('SenderName') or chat['name']}: {message.get('Text') or '[' + (message.get('MediaType') or 'media') + ']'}" for message in messages[-4:]]
+        reactions = chat.get("reactions") or {}
+
+        def reaction_text(message):
+            key = message.get("ID") or message.get("MessageID") or message.get("id")
+            if not key:
+                return ""
+            parts = []
+            for from_me, emoji in reactions.get(str(key), []):
+                if emoji:
+                    parts.append(f"{owner if from_me else 'other'} reacted {emoji}")
+            return f" [{'; '.join(parts)}]" if parts else ""
+
+        lines = [f"{owner if message.get('FromMe') else message.get('SenderName') or chat['name']}: {(message.get('Text') or '[' + (message.get('MediaType') or 'media') + ']')}{reaction_text(message)}" for message in messages[-4:]]
         rows.append({
             "source": "whatsapp",
             "account": "whatsapp",
@@ -238,7 +271,7 @@ def whatsapp():
             "unread": None,
             "text": recent_text(lines),
             "full": [{"f": owner if m.get("FromMe") else m.get("SenderName") or chat["name"], "t": m.get("Timestamp") or "",
-                      "x": (m.get("Text") or "[" + (m.get("MediaType") or "media") + "]")[:FULL_CAP]} for m in messages[-FULL_MESSAGES:]],
+                      "x": (m.get("Text") or "[" + (m.get("MediaType") or "media") + "]")[:FULL_CAP] + reaction_text(m)} for m in messages[-FULL_MESSAGES:]],
         })
     return sorted(rows, key=lambda row: row["last_message_at"], reverse=True)[:WHATSAPP_CAP]
 

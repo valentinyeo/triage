@@ -196,12 +196,23 @@ def sync_deadlines(folder, accounts, today, client, login, used):
     print(f"deadlines swept {len(accounts)}", file=sys.stderr)
 
 
+def thread_messages(x, texts):
+    found = texts.get(x.get("id"))
+    if found:
+        return found
+    full = x.get("full")
+    if isinstance(full, list) and full:
+        return [{"from": m.get("f"), "sent": m.get("t"), "text": m.get("x")} for m in full]
+    return None
+
+
 def judge_fingerprint(x, texts, today):
     body = texts.get(x.get("id"))
-    digest = hashlib.sha256(json.dumps([body, x.get("text")], ensure_ascii=False).encode()).hexdigest()[:16]
+    msgs = thread_messages(x, texts)
+    digest = hashlib.sha256(json.dumps([body, x.get("text"), msgs], ensure_ascii=False).encode()).hexdigest()[:16]
     raw = json.dumps([today.isoformat(), x.get("source"), x.get("id"), x.get("from"), x.get("last_message_at"),
-                      x.get("turn"), x.get("due"), x.get("promise"), x.get("subject"), x.get("why"), x.get("quote"), digest],
-                     ensure_ascii=False)
+                      x.get("turn"), x.get("due"), x.get("promise"), x.get("subject"), x.get("why"), x.get("quote"),
+                      "v2-resolved", digest], ensure_ascii=False)
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -215,7 +226,8 @@ def questions():
         "owes": owes_q(),
         "due": due_q(),
         "own_promise": {"type": "noul", "instructions": f"Did {owner} promise in this thread to pay, send or do something by a time, and no later message in the thread shows it done?"},
-        "last_promise": {"type": "noul", "instructions": f"Look only at the newest message in the thread. Is it from {owner} and does it only promise future work (for example 'I will do it today'), rather than deliver the answer, file, payment or result itself?"},
+        "last_promise": {"type": "noul", "instructions": f"Look only at the newest (last) message in chronological order in the thread. Is it from {owner} and does it only promise future work (for example 'I will do it today'), rather than deliver the answer, file, payment or result itself?"},
+        "resolved": {"type": "noul", "instructions": f"Look at the chronological messages from oldest to newest. Is this thread already resolved, handled, or closed so {owner} has nothing left to do? Yes when {owner} already answered, decided, approved, or handed it off, or when the conversation ended with agreement, thanks, or a positive reaction (such as raised_hands, thumbsup, +1, white_check_mark, ok_hand, pray) and {owner} did not leave an unfulfilled promise of their own. No if anyone is still waiting on {owner} or if {owner} promised future work (such as 'will do today' or 'will respond in a bit') that they have not delivered yet."},
         "act": {"type": "noul", "instructions": f"Does {owner} have to do something about this: reply, decide, pay, build, send or attend? No when it is only for information."},
         "know": {"type": "noul", "instructions": f"Should {owner} know about this today even if they have nothing to do, for example a client update, a result, a risk or a change?"},
     }
@@ -223,6 +235,18 @@ def questions():
 
 def top(probs):
     return max(range(len(probs)), key=lambda n: probs[n]) if probs else 0
+
+
+STATE_KEEP = ("source", "subject", "from", "why", "quote", "text", "last_message_at", "due", "promise")
+
+
+def build_state(x, texts, today):
+    msgs = thread_messages(x, texts)
+    turns = turn_text()
+    ctx = profile.context()
+    base = {k: x[k] for k in STATE_KEEP if x.get(k) and not (k == "text" and msgs)}
+    return dict(base, reply_state=turns[x.get("turn", "me")], context=ctx,
+                today=today.isoformat(), messages=msgs)
 
 
 def main():
@@ -252,15 +276,6 @@ def main():
         for x, b in zip(mail, pool.map(body, mail)):
             texts[x["id"]] = b
     save_bodies(used)
-    keep = ("source", "subject", "from", "why", "quote", "text", "last_message_at", "due", "promise")
-
-    turns = turn_text()
-    ctx = profile.context()
-
-    def state(x):
-        return dict({k: x[k] for k in keep if x.get(k)}, reply_state=turns[x.get("turn", "me")], context=ctx,
-                    today=today.isoformat(), messages=texts.get(x["id"]))
-
     cache = prio.load(JUDGE_CACHE, {})
     if not isinstance(cache, dict):
         cache = {}
@@ -268,7 +283,7 @@ def main():
     answers = [cache.get(k) for k in keys]
     todo = [n for n, a in enumerate(answers) if not isinstance(a, dict)]
     if todo:
-        for n, a in zip(todo, jev.decide_all([state(rows[n]) for n in todo], questions())):
+        for n, a in zip(todo, jev.decide_all([build_state(rows[n], texts, today) for n in todo], questions())):
             answers[n] = a
     cache_save(JUDGE_CACHE, {k: a for k, a in zip(keys, answers) if "error" not in a})
     print(f"priorities {len(rows)} ({len(todo)} fresh, {len(rows) - len(todo)} cached)", file=sys.stderr)
@@ -281,7 +296,7 @@ def main():
         bucket = a["due"]["value"]
         due = x.get("due") or (due_date(bucket, today) if owes >= OWES else None)
         judged.append({"id": x["id"], "u": {"probs": u}, "i": {"probs": i}, "u_why": U_LABEL[top(u)], "i_why": I_LABEL[top(i)],
-                       "mine": a["mine"]["p"], "own_promise": a["own_promise"]["p"], "last_promise": a["last_promise"]["p"], "owes": owes, "act": a["act"]["p"], "know": a["know"]["p"], "tag": a["tag"]["value"], "due": due,
+                       "mine": a["mine"]["p"], "own_promise": a["own_promise"]["p"], "last_promise": a["last_promise"]["p"], "owes": owes, "act": a["act"]["p"], "know": a["know"]["p"], "resolved": a.get("resolved", {}).get("p", 0.0), "tag": a["tag"]["value"], "due": due,
                        "due_why": "" if not due else x.get("promise") if x.get("promise") in DUE else "" if x.get("due") else bucket})
     for old in os.listdir(folder):
         if old.startswith("prio-judge-") or old.startswith("prio-batch-"):

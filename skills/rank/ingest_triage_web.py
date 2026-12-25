@@ -1,4 +1,5 @@
 import argparse
+import datetime
 import json
 import math
 import os
@@ -228,11 +229,19 @@ def usable(row):
     return isinstance(row, dict) and row.get("source") in SOURCES and bool(row.get("thread_id"))
 
 
-def actions(labels):
+def actions(labels, resolved=(), run_at=""):
     out = [{"account": text(x.get("account")), "at": text(x.get("at")), "kind": "label", "label": text(x.get("label")),
             "thread_id": text(x.get("thread_id"))} for x in labels.get("labels") or [] if isinstance(x, dict)]
     out += [{"account": text(x.get("account")), "at": text(x.get("at")), "kind": "archive", "thread_id": text(x.get("thread_id"))}
             for x in labels.get("archive") or [] if isinstance(x, dict)]
+    seen = {(a["account"], a["thread_id"], a["kind"]) for a in out}
+    for row in resolved:
+        account, thread_id = text(row.get("account")), text(row.get("thread_id"))
+        key = (account, thread_id, "archive")
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"account": account, "at": run_at, "kind": "archive", "thread_id": thread_id})
     return out
 
 
@@ -285,13 +294,15 @@ def payload(folder):
     todos = load(os.path.join(folder, "todos.json"), {}) or {}
     labels = load(os.path.join(folder, "labels.json"), {}) or {}
     bodies = thread_bodies(folder)
+    topics = [r for r in priorities.get("items") or [] if usable(r)]
+    run_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {
-        "actions": actions(labels),
+        "actions": actions(labels, [r for r in topics if r.get("resolved") is True], run_at),
         "items": [item(r, bodies) for r in ranked.get("items") or [] if usable(r)],
         "run": {"cost_usd": cost(folder), "id": os.path.basename(os.path.normpath(folder)), "state": "ok"},
         "sources": sources(folder),
         "todos": [todo(r) for r in todos.get("items") or [] if usable(r)],
-        "topics": [topic(r) for r in priorities.get("items") or [] if usable(r)],
+        "topics": [topic(r) for r in topics],
     }
 
 

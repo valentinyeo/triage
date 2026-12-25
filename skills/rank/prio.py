@@ -109,10 +109,10 @@ def items(folder):
                              "last_message_at": d.get("last_message_at")})
     out, mail_full = {}, load(os.path.join(folder, "prio-full.json"), {})
     for x in rows:
-        x["turn"] = turn_of(x)
         x["id"] = f"{x['account']}/{x['thread_id']}"
         if not x.get("full") and mail_full.get(x["id"]):
             x["full"] = mail_full[x["id"]]
+        x["turn"] = turn_of(x)
         if x["id"] in out:
             for k in ("due", "promise"):
                 if x.get(k) and not out[x["id"]].get(k):
@@ -193,8 +193,13 @@ def clean_full(messages):
 
 
 def turn_of(x):
-    sender = str(x.get("from") or "").strip().lower()
-    if x.get("last_from_me") or any(sender == m.lower() or sender.endswith("<" + m.lower() + ">") for m in my_identities()):
+    if x.get("last_from_me"):
+        return "them"
+    full = x.get("full") or []
+    last = full[-1] if full else None
+    if last and last.get("f") and is_me(last.get("f")):
+        return "them"
+    if is_me(x.get("from")):
         return "them"
     if x.get("source") == "mail" and x.get("unread") is False:
         return "seen"
@@ -270,6 +275,16 @@ def needs_action(a, x):
     return float(a.get("act", 0)) >= 0.5 or float(x.get("needs_reply") or 0) >= 0.5 or float(a.get("owes", 0)) >= 0.6
 
 
+def is_resolved(a, x, turn, promise_open):
+    if x.get("source") not in ("mail", "slack", "whatsapp"):
+        return False
+    if promise_open:
+        return False
+    if float(a.get("owes") or 0) >= 0.6 or float(a.get("act") or 0) >= 0.5:
+        return False
+    return float(a.get("resolved") or 0) >= 0.7
+
+
 def build(rows, judged, now, today):
     out_rows = []
     for x in rows:
@@ -288,25 +303,29 @@ def build(rows, judged, now, today):
         due = parse_due(a.get("due") or x.get("due"))
         turn = x.get("turn", "me")
         promise_open = float(a.get("own_promise", 0)) >= 0.6 and (turn != "them" or float(a.get("last_promise", 0)) >= 0.6)
+        resolved = is_resolved(a, x, turn, promise_open)
         if due and promise_open and (due - today).days <= 2:
             turn = "me"
         if turn != "me" and due and not x.get("due"):
             due = None
         if due and due < today and turn == "me":
             u = 4.0
-        if x.get("reply_to_me") and turn == "me" and i >= 3 and not re.search(r"\bbot\b", str(x.get("from") or ""), re.I) and is_new({"last_message_at": x.get("last_message_at"), "u": 1}, now):
+        if not resolved and x.get("reply_to_me") and turn == "me" and i >= 3 and not re.search(r"\bbot\b", str(x.get("from") or ""), re.I) and is_new({"last_message_at": x.get("last_message_at"), "u": 1}, now):
             u = max(u, 4.0)
             mine = max(mine, 0.9)
         acting = needs_action(a, x)
-        vip = turn == "me" and acting and direct(x) and profile.vip_regex().search(sender_name(x.get("from")) or "") and age_days(x, now) <= VIP_DAYS
+        vip = not resolved and turn == "me" and acting and direct(x) and profile.vip_regex().search(sender_name(x.get("from")) or "") and age_days(x, now) <= VIP_DAYS
         focus = focus_post(x)
-        if focus and not vip and acting and (mine >= 0.5 or bool(x.get("mention"))) and age_days({"last_message_at": focus["t"]}, now) <= VIP_DAYS:
+        if not resolved and focus and not vip and acting and (mine >= 0.5 or bool(x.get("mention"))) and age_days({"last_message_at": focus["t"]}, now) <= VIP_DAYS:
             vip, turn = True, "me"
             x["from"] = focus["f"]
         if vip:
             u, i, mine = 4.0, 4.0, max(mine, 0.9)
         row = {k: x.get(k) for k in ("source", "account", "thread_id", "subject", "from", "why", "quote", "last_message_at", "unread", "noise", "text", "full")}
         row["vip"] = x.get("last_message_at") if vip else None
+        row["resolved"] = resolved
+        if resolved:
+            row["why"] = "resolved"
         row.update({"url": member_url(x), "u": round(u), "i": round(i), "u_why": str(a.get("u_why") or "")[:60], "i_why": str(a.get("i_why") or "")[:60],
                     "mine": round(mine, 2), "act": round(max(float(a.get("act", mine)), 0.9 if vip else 0.0), 2), "know": round(float(a.get("know", 0)), 2),
                     "tag": tag_name(a.get("tag")), "due": due.isoformat() if due else None,
