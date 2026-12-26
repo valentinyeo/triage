@@ -20,7 +20,7 @@
     "client": {
       "type": "noul",
       "instructions": "Is this about a paying client or the owner's own company?",
-      "criteria": "A client thread counts even when the owner is only in copy. Tool vendors used for a client do not count on their own."
+      "criteria": "A client thread counts even when the owner is only in copy. Tool vendors used for a client do not count on their own. Routine automated e-commerce order notifications do not count as a client message."
     },
     "security": {
       "type": "noul",
@@ -30,7 +30,7 @@
     "noise": {
       "type": "noul",
       "instructions": "Can this be archived unread without any loss?",
-      "criteria": "Never Yes for a real message from a paying client, even when the owner is only in copy. Yes for promotions, newsletters, social digests, used login codes, terms updates, repeated CI failure mails and receipts that a bookkeeping rule already forwards. Yes for phishing or spam claiming a major vendor from an unrelated sender domain."
+      "criteria": "Never Yes for a real message from a paying client, even when the owner is only in copy. Yes for promotions, newsletters, social digests, used login codes, terms updates, repeated CI failure mails and receipts that a bookkeeping rule already forwards. Yes for phishing or spam claiming a major vendor from an unrelated sender domain. Yes for routine automated new-order or sales-feed notifications (such as Zapier or Shopify order posts) unless a real person tags the owner or flags an error or bug."
     },
     "category": {
       "type": "choice",
