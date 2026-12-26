@@ -10,7 +10,10 @@ from datetime import date, datetime, timezone
 import identities
 import profile
 
-LIMIT = 120
+LIMIT = 250
+INBOX_LIMIT = 100
+INBOX_PAGES = 2
+VERIFY_MESSAGES = 20
 ME = identities.my_emails() | profile.my_names()
 TURN_FACTOR = {"me": 1.0, "seen": 0.5, "them": 0.3}
 BUCKETS = {"overdue", "today", "tomorrow", "within 7 days", "within 30 days", "later"}
@@ -494,32 +497,59 @@ def short_id(text):
     return hashlib.sha1(text.encode()).hexdigest()[:5]
 
 
-def still_in_inbox(rows, client=None):
+def has_inbox(thread):
+    return any("INBOX" in (part.get("labels") or []) for part in [thread, *(thread.get("messages") or [])])
+
+
+def partition_archived(rows, client=None):
     import superhuman
     from concurrent.futures import ThreadPoolExecutor
     try:
         client = client or superhuman.Client()
     except superhuman.SuperhumanError as error:
         print(f"inbox check skipped: {error}", file=sys.stderr)
-        return rows
+        return rows, []
     mail = [x for x in rows if x.get("source") == "mail"]
+    unreadable = (superhuman.SuperhumanError, OSError)
+
+    def active(account):
+        if not hasattr(client, "threads"):
+            return set()
+        try:
+            return {(account, t.get("thread_id")) for t in client.threads(account, ["INBOX"], INBOX_LIMIT, pages=INBOX_PAGES)}
+        except unreadable as error:
+            print(f"inbox list failed, checking each thread: {error}", file=sys.stderr)
+            return set()
 
     def archived(x):
         try:
-            return "INBOX" not in (client.thread(x["account"], x["thread_id"], 1).get("labels") or [])
-        except superhuman.SuperhumanError:
+            thread = client.thread(x["account"], x["thread_id"], VERIFY_MESSAGES)
+        except unreadable:
             return False
+        return not has_inbox(thread) and not thread.get("truncated")
     with ThreadPoolExecutor(6) as pool:
-        gone = {id(x) for x, a in zip(mail, pool.map(archived, mail)) if a}
-    print(f"inbox check: {len(gone)} of {len(mail)} mail threads archived since collection", file=sys.stderr)
-    return [x for x in rows if id(x) not in gone]
+        listed = set().union(*pool.map(active, sorted({x["account"] for x in mail})))
+        unlisted = [x for x in mail if (x["account"], x["thread_id"]) not in listed]
+        gone = [x for x, a in zip(unlisted, pool.map(archived, unlisted)) if a]
+    print(f"inbox check: {len(gone)} of {len(mail)} mail threads archived since collection, {len(unlisted)} checked one by one", file=sys.stderr)
+    gone_ids = {id(x) for x in gone}
+    return [x for x in rows if id(x) not in gone_ids], gone
+
+
+def still_in_inbox(rows, client=None):
+    return partition_archived(rows, client)[0]
+
+
+def event_text(event):
+    when = " to ".join(str(event[k]) for k in ("last_message_at", "end") if event.get(k))
+    return " | ".join(part for part in (f"Calendar event {when}".strip(), str(event.get("why") or "")) if part)
 
 
 def main():
     mode, folder = sys.argv[1], sys.argv[2]
     if mode != "merge":
         sys.exit("usage: prio.py merge <folder>")
-    rows = still_in_inbox(items(folder))
+    rows, archived = partition_archived(items(folder))
     judged = answers(folder)
     now = datetime.now(timezone.utc)
     today = datetime.now().astimezone().date()
@@ -529,8 +559,10 @@ def main():
     for event in calendar:
         people = ((event.get("from") or "") + " " + (event.get("subject") or "")).lower()
         event["tag"] = next((rule["tag"] for rule in rules if rule.get("match") and rule["match"].lower() in people), "Personal")
+        event["text"] = event.get("text") or event_text(event)
+    gone = [{"source": "mail", "account": x["account"], "thread_id": x["thread_id"], "why": "archived in mailbox"} for x in archived]
     with open(os.path.join(folder, "priorities.json"), "w") as handle:
-        json.dump({"items": result + calendar, "judged": len(judged), "asked": len(rows)}, handle, indent=1)
+        json.dump({"items": result + calendar, "judged": len(judged), "asked": len(rows), "archived": gone}, handle, indent=1)
     print(f"priorities {len(judged)} of {len(rows)} items judged, {len(result)} rows")
 
 

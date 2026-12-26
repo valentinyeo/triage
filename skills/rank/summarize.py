@@ -20,11 +20,10 @@ MODEL = os.environ.get("TRIAGE_SUMMARY_MODEL") or "google/gemini-2.5-flash-lite"
 CACHE_PATH = os.environ.get("TRIAGE_SUMMARY_CACHE") or os.path.expanduser("~/.local/state/inbox-rank/summaries-cache.json")
 CACHE_DAYS = 7
 VERSION = "v2-you"
-MAX_TOPICS = 40
-MIN_SCORE = 25.0
+MAX_TOPICS = 250
 MAX_NOISE = 0.8
 MAX_TOKENS = 512
-WORKERS = 8
+WORKERS = 12
 TRIES = 2
 TIMEOUT = 45
 REQUIRED = ("headline", "why_now", "what", "next_action")
@@ -42,8 +41,7 @@ class SummaryError(RuntimeError):
 
 
 def select(topics):
-    chosen = [t for t in topics if not t.get("resolved") and float(t.get("noise") or 0) < MAX_NOISE
-              and (float(t.get("score") or 0) >= MIN_SCORE or t.get("turn") == "me")]
+    chosen = [t for t in topics if not t.get("resolved") and float(t.get("noise") or 0) < MAX_NOISE]
     return sorted(chosen, key=lambda t: -float(t.get("score") or 0))[:MAX_TOPICS]
 
 
