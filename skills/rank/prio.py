@@ -18,6 +18,7 @@ MEETING_DAYS = 3
 NAMED = profile.owner_regex()
 VIP = profile.vip_regex()
 VIP_DAYS = 3
+HYPERTASK_VIP_DAYS = 14
 FOCUS_CHANNELS = profile.focus_channels()
 FULL_KEEP = 5
 FULL_CHARS = 900
@@ -93,6 +94,8 @@ def items(folder):
             key = f"{c.get('account')}/{c['thread_id']}"
             texts[key] = " ".join(str(c.get("text") or "").split())[:1500]
             flags[key] = {k: c[k] for k in ("reply_to_me", "last_from_me", "full", "mention", "top_level") if k in c}
+            if name == "hypertask":
+                flags[key]["is_bot"] = bool(c.get("is_bot"))
     mail_texts = load(os.path.join(folder, "prio-texts.json"), {})
     for x in rows:
         key = f"{x.get('account')}/{x.get('thread_id')}"
@@ -301,9 +304,11 @@ def honest_why(label, a, x):
     return " · ".join(plain if part in ("person waiting", "update") else part for part in str(label).split(" · "))
 
 
-def is_resolved(a, x, turn, promise_open):
-    if x.get("source") not in ("mail", "slack", "whatsapp"):
-        return False
+def is_resolved(a, x, promise_open):
+    return x.get("source") in ("mail", "slack", "whatsapp") and settled(a, promise_open)
+
+
+def settled(a, promise_open):
     if promise_open:
         return False
     if float(a.get("owes") or 0) >= 0.6 or float(a.get("act") or 0) >= 0.5:
@@ -358,7 +363,7 @@ def build(rows, judged, now, today):
         due = parse_due(a.get("due") or x.get("due"))
         turn = x.get("turn", "me")
         promise_open = float(a.get("own_promise", 0)) >= 0.6 and (turn != "them" or float(a.get("last_promise", 0)) >= 0.6)
-        resolved = is_resolved(a, x, turn, promise_open)
+        resolved = is_resolved(a, x, promise_open)
         if due and promise_open and (due - today).days <= 2:
             turn = "me"
         if turn != "me" and due and not x.get("due"):
@@ -370,7 +375,12 @@ def build(rows, judged, now, today):
             u = max(u, 4.0)
             mine = max(mine, 0.9)
         acting = needs_action(a, x)
-        vip = not resolved and not is_bot and turn == "me" and acting and direct(x) and profile.vip_regex().search(sender_name(x.get("from")) or "") and age_days(x, now) <= VIP_DAYS
+        vip_window, vip_signal, vip_closed = VIP_DAYS, acting, resolved
+        if x.get("source") == "hypertask":
+            vip_window = HYPERTASK_VIP_DAYS
+            vip_signal = acting or bool(x.get("mention")) or float(a.get("know", 0)) >= 0.5
+            vip_closed = settled(a, promise_open)
+        vip = not vip_closed and not is_bot and turn == "me" and vip_signal and direct(x) and profile.vip_regex().search(sender_name(x.get("from")) or "") and age_days(x, now) <= vip_window
         focus = focus_post(x)
         if not resolved and not is_bot and focus and waits_on_owner(focus, x) and not vip and acting and (mine >= 0.5 or bool(x.get("mention"))) and age_days({"last_message_at": focus["t"]}, now) <= VIP_DAYS:
             vip, turn = True, "me"
@@ -433,7 +443,7 @@ def direct(x):
     if x.get("source") == "slack":
         newest = str(x.get("text") or "").split(" | ")[0]
         return str(x.get("subject") or "").startswith("dm:") or bool(x.get("mention")) or bool(profile.owner_regex().search(newest))
-    return x.get("source") == "mail"
+    return x.get("source") in ("mail", "hypertask")
 
 
 def chat(x):

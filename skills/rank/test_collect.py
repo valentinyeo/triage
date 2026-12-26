@@ -377,6 +377,61 @@ class HypertaskAccounts(ProfileTestCase):
         self.assertEqual(sum(r["account"] == "hypertask" for r in out), collect.HYPERTASK_CAP)
         self.assertIn((ACME_MAIL, "task-7"), [(r["account"], r["thread_id"]) for r in out])
 
+    def collected(self, *notes):
+        self.answer({None: inbox(*notes)})
+        return collect.hypertask()
+
+    def test_mention_type_or_owner_name_sets_mention(self):
+        typed = dict(note(1, "please look"), type="MentionedInComment")
+        out = {r["thread_id"]: r["mention"] for r in self.collected(typed, note(2, "Alex, the price test is live"), note(3, "price test is live"))}
+        self.assertEqual(out, {"task-1": True, "task-2": True, "task-3": False})
+
+    def test_mention_survives_folding_in_either_order(self):
+        older = dict(note(1, "please look", at="2026-12-01T10:00:00Z"), type="MentionedInComment")
+        newer = note(1, "one more thing")
+        for notes in ((older, newer), (newer, older)):
+            with self.subTest(first=notes[0]["type"]):
+                row = self.collected(*notes)[0]
+                self.assertTrue(row["mention"])
+                self.assertEqual((row["message_count"], row["last_message_at"]), (2, "2026-12-02T10:00:00Z"))
+
+    def test_only_agent_notifications_are_bots(self):
+        agent = dict(note(1, "done"), fromUser=None, fromAgent={"displayName": "Alice"})
+        both = dict(note(2, "done"), fromAgent={"displayName": "Helper"})
+        out = {r["thread_id"]: r["is_bot"] for r in self.collected(agent, both, note(3, "done"))}
+        self.assertEqual(out, {"task-1": True, "task-2": False, "task-3": False})
+
+    def test_url_points_at_the_comment_when_it_has_an_id(self):
+        linked = dict(note(1, "hello"), comment={"id": 77, "text": "hello"})
+        out = {r["thread_id"]: r["url"] for r in self.collected(linked, note(2, "hello"))}
+        self.assertEqual(out, {"task-1": "https://app.hypertask.ai/detail/project-2060/1#comment-77",
+                               "task-2": "https://app.hypertask.ai/detail/project-2060/2"})
+
+    def ranked_vip(self, notification, **answers):
+        rows = self.collected(notification)
+        folder = self.root.name
+        with open(os.path.join(folder, "collected-hypertask.json"), "w") as handle:
+            json.dump({"items": rows}, handle)
+        with open(os.path.join(folder, "ranked.json"), "w") as handle:
+            json.dump({"items": [{k: r[k] for k in ("source", "account", "thread_id", "url", "subject", "from", "last_message_at")} for r in rows]}, handle)
+        items = prio.items(folder)
+        return build(items, judged={x["id"]: dict({"act": 0.3, "know": 0.7}, **answers) for x in items})[0]["vip"]
+
+    def test_vip_inbox_message_is_pinned_for_fourteen_days(self):
+        update = note(1, "The office address changed", at="2026-11-19T10:00:00Z", who="Alice Carter")
+        self.assertIsNotNone(self.ranked_vip(update))
+        self.assertIsNotNone(self.ranked_vip(dict(update, type="MentionedInComment"), know=0.1))
+        self.assertIsNotNone(self.ranked_vip(update, know=0.1, act=0.8))
+        self.assertIsNone(self.ranked_vip(update, know=0.1))
+        self.assertIsNone(self.ranked_vip(dict(update, createdAt="2026-11-12T10:00:00Z")))
+
+    def test_agents_resolved_threads_and_other_senders_are_not_pinned(self):
+        update = dict(note(1, "The office address changed", who="Alice Carter"), type="MentionedInComment")
+        self.assertIsNotNone(self.ranked_vip(update))
+        self.assertIsNone(self.ranked_vip(dict(update, fromUser=None, fromAgent={"displayName": "Alice Carter"})))
+        self.assertIsNone(self.ranked_vip(update, resolved=0.9))
+        self.assertIsNone(self.ranked_vip(dict(update, fromUser={"displayName": "Carol"})))
+
     def test_due_tasks_keep_their_account(self):
         path = os.path.join(self.root.name, "hypertask-due.json")
         with open(path, "w") as handle:
