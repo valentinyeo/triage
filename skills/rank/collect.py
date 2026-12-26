@@ -344,6 +344,7 @@ def hypertask():
 
 def hypertask_inbox_for(account, env=None):
     data = json.loads(run(["hypertask", "--json", "inbox", "list"], env=env))
+    owner = profile.owner_regex()
     tasks = {}
     for note in data.get("user_notifications") or []:
         if note.get("archivedAt") or note.get("type") in HYPERTASK_SKIP:
@@ -351,31 +352,36 @@ def hypertask_inbox_for(account, env=None):
         task = note.get("task") or {}
         key = str(note.get("taskId") or note.get("id"))
         known = tasks.get(key)
+        comment = note.get("comment") or {}
+        body = comment.get("text") or note.get("message") or ""
+        mentioned = "mention" in str(note.get("type") or "").lower() or bool(owner.search(body))
         if known and known["last_message_at"] >= (note.get("createdAt") or ""):
             known["message_count"] += 1
             known["unread"] = known["unread"] or not note.get("seen")
-            said = (note.get("comment") or {}).get("text") or note.get("message")
-            if said and len(known["full"]) < FULL_MESSAGES:
+            known["mention"] = known["mention"] or mentioned
+            if body and len(known["full"]) < FULL_MESSAGES:
                 who = (note.get("fromUser") or note.get("fromAgent") or {}).get("displayName") or ""
-                known["full"].insert(0, {"f": who, "t": note.get("createdAt") or "", "x": said[:FULL_CAP]})
+                known["full"].insert(0, {"f": who, "t": note.get("createdAt") or "", "x": body[:FULL_CAP]})
             continue
         actor = note.get("fromUser") or note.get("fromAgent") or {}
-        comment = note.get("comment") or {}
         project = note.get("projectId") or task.get("projectId")
         number = task.get("ticketNumber")
+        anchor = f"#comment-{comment['id']}" if comment.get("id") else ""
         tasks[key] = {
             "source": "hypertask",
             "account": account,
             "thread_id": f"task-{key}",
-            "url": f"https://app.hypertask.ai/detail/project-{project}/{number}" if project and number else "https://app.hypertask.ai/inbox",
+            "url": f"https://app.hypertask.ai/detail/project-{project}/{number}{anchor}" if project and number else "https://app.hypertask.ai/inbox",
             "subject": task.get("title") or note.get("type") or "",
             "from": actor.get("displayName") or "",
             "last_message_at": note.get("createdAt") or "",
             "message_count": (known["message_count"] + 1) if known else 1,
             "unread": (known["unread"] if known else False) or not note.get("seen"),
-            "text": f"{note.get('type')}: {(comment.get('text') or note.get('message') or '')[:TEXT_CAP]}",
-            "full": (known or {}).get("full", []) + ([{"f": actor.get("displayName") or "", "t": note.get("createdAt") or "", "x": (comment.get("text") or note.get("message") or "")[:FULL_CAP]}]
-                                                      if comment.get("text") or note.get("message") else []),
+            "mention": bool((known or {}).get("mention")) or mentioned,
+            "is_bot": bool(note.get("fromAgent") and not note.get("fromUser")),
+            "text": f"{note.get('type')}: {body[:TEXT_CAP]}",
+            "full": (known or {}).get("full", []) + ([{"f": actor.get("displayName") or "", "t": note.get("createdAt") or "", "x": body[:FULL_CAP]}]
+                                                      if body else []),
         }
     return sorted(tasks.values(), key=lambda row: row["last_message_at"], reverse=True)[:HYPERTASK_CAP]
 
