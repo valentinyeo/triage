@@ -25,6 +25,11 @@ PHISHING_WHY = "suspected phishing (spoofed sender)"
 BOT_NAME = re.compile(r"\bbot\b", re.I)
 BOT_REAL_PERSON_CEILING = 0.35
 PERSON_CATEGORIES = {"person_waiting", "client_update"}
+ORDER_WHY = "automated order notification"
+ORDER_SENDER = re.compile(r"zapier|shopify|woocommerce|stripe|webhook|\bbot\b", re.I)
+ORDER_TEXT = re.compile(r"\bnew order\b|\border\s*#|\bcart total\b|\bitems in order\b|\border (?:received|placed)\b", re.I)
+ORDER_PROBLEM = re.compile(r"\b(?:bug|error|failed|failure|broken|refund|chargeback|dispute|fraud|cancelled|canceled|out of stock"
+                           r"|missing|urgent|help|issue|problem|stuck)", re.I)
 
 
 def is_bot_item(sender_name, item=None, answers=None):
@@ -65,6 +70,25 @@ def normalize_bot_answers(answers, sender_name, item=None):
         out["noise"] = {"p": max(noise_p, 0.7)}
         out["client"] = {"p": min(client_p, 0.2)}
     return out
+
+
+def is_automated_order_post(item):
+    if item.get("source") != "slack" or item.get("mention") or item.get("reply_to_me") or item.get("last_from_me"):
+        return False
+    posts = [(m.get("f") or "", m.get("x") or "") for m in item.get("full") or []]
+    posts = posts or [(item.get("from") or "", item.get("text") or "")]
+    if (item.get("message_count") or 0) > len(posts) and not item.get("top_level"):
+        return False
+    senders = {sender_name for sender_name, _ in posts}
+    known_bot = item.get("is_bot") and len(senders) == 1
+    if not known_bot and not all(ORDER_SENDER.search(sender_name) for sender_name in senders):
+        return False
+    body = "\n".join(post for _, post in posts)
+    return bool(ORDER_TEXT.search(body)) and not ORDER_PROBLEM.search(body)
+
+
+def order_answers():
+    return dict(meeting_notes.ignored_answers(), category={"value": "receipt", "probs": {"receipt": 1.0}})
 
 
 def questions():
@@ -166,17 +190,22 @@ def messages(name, folder):
     with open(os.path.join(folder, f"collected-{name}.json")) as handle:
         rows = json.load(handle)["items"]
     today = datetime.date.today().isoformat()
-    states = [dict({k: v for k, v in r.items() if k != "url"}, today=today) for r in rows]
+    orders = [is_automated_order_post(r) for r in rows]
+    states = [dict({k: v for k, v in r.items() if k != "url"}, today=today) for r, order in zip(rows, orders) if not order]
     answers = jev.decide_all(states, questions())
+    judged = iter(answers)
     items = []
-    for r, a in zip(rows, answers):
+    for r, order in zip(rows, orders):
+        a = order_answers() if order else next(judged)
         if "error" in a:
             continue
-        a = normalize_bot_answers(a, r.get("from"), r)
+        if not order:
+            a = normalize_bot_answers(a, r.get("from"), r)
         item = {k: r.get(k) for k in KEEP}
-        item.update({"thread_id": r["thread_id"], "account": r["account"], "answers": a, "why": why(a)})
+        item.update({"thread_id": r["thread_id"], "account": r["account"], "answers": a, "why": ORDER_WHY if order else why(a)})
         items.append(item)
-    json.dump({"account": name, "items": items, "error": None if items or not rows else "Jev gave no answers"},
+    unanswered = bool(answers) and all("error" in a for a in answers)
+    json.dump({"account": name, "items": items, "error": "Jev gave no answers" if unanswered else None},
               open(os.path.join(folder, f"{name}.json"), "w"))
 
 
