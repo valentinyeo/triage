@@ -298,11 +298,12 @@ def payload(folder):
     labels = load(os.path.join(folder, "labels.json"), {}) or {}
     bodies = thread_bodies(folder)
     topics = [r for r in priorities.get("items") or [] if usable(r)]
+    archived = [r for r in priorities.get("archived") or [] if usable(r)]
     run_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     badges = profile.tag_badges()
     acct_tags = profile.account_tags()
     out = {
-        "actions": actions(labels, [r for r in topics if r.get("resolved") is True], run_at),
+        "actions": actions(labels, [r for r in topics if r.get("resolved") is True] + archived, run_at),
         "items": [item(r, bodies) for r in ranked.get("items") or [] if usable(r)],
         "run": {"cost_usd": cost(folder), "id": os.path.basename(os.path.normpath(folder)), "state": "ok"},
         "sources": sources(folder),

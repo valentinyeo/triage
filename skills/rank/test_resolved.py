@@ -13,6 +13,7 @@ import ingest_triage_web
 import prio
 import prio_jev
 import profile
+import superhuman
 
 NOW = datetime(2026, 12, 2, 12, tzinfo=timezone.utc)
 TODAY = date(2026, 12, 2)
@@ -274,6 +275,86 @@ class IngestPayloadActions(ProfiledTest):
         self.assertEqual(archives[0]["thread_id"], "D0SAM")
         self.assertTrue(archives[0]["at"])
         self.assertEqual([t["thread_id"] for t in data["topics"]], ["D0SAM", "D0SAM", "renewal-1"])
+
+
+class ThreadOnlyClient:
+    def __init__(self, threads):
+        self.by_id = threads
+        self.limits = {}
+
+    def thread(self, account, thread_id, limit=4):
+        self.limits[thread_id] = limit
+        found = self.by_id[thread_id]
+        if isinstance(found, Exception):
+            raise found
+        shown = found[-limit:]
+        return {"labels": sorted({label for labels in shown for label in labels}),
+                "messages": [{"labels": labels} for labels in shown], "truncated": len(found) > limit}
+
+
+class InboxClient(ThreadOnlyClient):
+    def __init__(self, threads, listed=(), error=None):
+        super().__init__(threads)
+        self.listed, self.error = listed, error
+
+    def threads(self, account, labels, limit, start_date=None, pages=1):
+        if self.error:
+            raise self.error
+        return [{"thread_id": t} for t in self.listed]
+
+
+REPLIED = [["INBOX"], ["SENT"]]
+ARCHIVED = [["SENT"], ["IMPORTANT"]]
+
+
+def mail_row(thread_id):
+    return {"source": "mail", "account": OWNER_MAIL, "thread_id": thread_id, "subject": thread_id, "from": PARTNER_MAIL,
+            "last_message_at": "2026-12-02T11:00:00Z", "noise": 0.1, "score": 50.0}
+
+
+class InboxCheck(ProfiledTest):
+    def split(self, client, *thread_ids):
+        kept, archived = prio.partition_archived([mail_row(t) for t in thread_ids], client)
+        return [x["thread_id"] for x in kept], [x["thread_id"] for x in archived]
+
+    def test_listed_threads_are_kept_without_a_lookup(self):
+        client = InboxClient({"gone": ARCHIVED}, listed=["listed"])
+        self.assertEqual(self.split(client, "listed", "gone"), (["listed"], ["gone"]))
+        self.assertEqual(client.limits, {"gone": 20})
+
+    def test_replied_thread_missing_from_the_list_is_kept(self):
+        for client in (InboxClient({"replied": REPLIED}), ThreadOnlyClient({"replied": REPLIED}),
+                       InboxClient({"replied": REPLIED}, error=superhuman.SuperhumanError("list failed"))):
+            with self.subTest(client=type(client).__name__):
+                self.assertEqual(self.split(client, "replied"), (["replied"], []))
+                self.assertEqual(client.limits, {"replied": 20})
+
+    def test_uncertain_threads_are_kept(self):
+        client = InboxClient({"error": superhuman.SuperhumanError("HTTP 500"), "long": [["INBOX"]] + [["SENT"]] * 20})
+        self.assertEqual(self.split(client, "error", "long"), (["error", "long"], []))
+
+    def test_still_in_inbox_returns_the_kept_rows_of_every_source(self):
+        chat = {"source": "slack", "account": "acme", "thread_id": "D0SAM"}
+        rows = [chat, mail_row("replied"), mail_row("gone")]
+        self.assertEqual(prio.still_in_inbox(rows, InboxClient({"replied": REPLIED, "gone": ARCHIVED})), rows[:2])
+
+    def test_merge_sends_archived_mail_as_an_archive_action(self):
+        event = {"source": "calendar", "account": OWNER_MAIL, "thread_id": "event-1", "subject": "Planning", "from": "Sam",
+                 "last_message_at": "2026-12-03T09:00:00Z", "end": "2026-12-03T10:00:00Z", "why": "meeting", "noise": 0.0, "score": 0.0}
+        with tempfile.TemporaryDirectory() as folder:
+            for name, data in (("ranked.json", {"items": [mail_row("replied"), mail_row("gone"), event]}),
+                               ("prio-judge-0.txt", {"items": [{"id": f"{OWNER_MAIL}/{t}", "u": 1, "i": 1} for t in ("replied", "gone")]})):
+                with open(os.path.join(folder, name), "w") as handle:
+                    json.dump(data, handle)
+            client = InboxClient({"replied": REPLIED, "gone": ARCHIVED})
+            with mock.patch.object(superhuman, "Client", lambda: client), mock.patch.object(sys, "argv", ["prio.py", "merge", folder]):
+                prio.main()
+            with open(os.path.join(folder, "priorities.json")) as handle:
+                priorities = json.load(handle)
+            data = ingest_triage_web.payload(folder)
+        self.assertEqual([t["thread_id"] for t in data["topics"]], ["replied", "event-1"])
+        self.assertEqual([(a["account"], a["thread_id"]) for a in data["actions"] if a["kind"] == "archive"], [(OWNER_MAIL, "gone")])
+        self.assertIn("2026-12-03T09:00:00Z to 2026-12-03T10:00:00Z", priorities["items"][1]["text"])
 
 
 if __name__ == "__main__":

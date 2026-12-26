@@ -48,16 +48,17 @@ class Selection(unittest.TestCase):
         rows = [topic("resolved", resolved=True), topic("noisy", noise=0.8), topic("kept", noise=0.79)]
         self.assertEqual(self.ids(rows), ["kept"])
 
-    def test_takes_high_scores_and_the_owners_turn(self):
-        rows = [topic("low", score=24.9, turn="them"), topic("mine", score=1, turn="me"), topic("high", score=25, turn="them"),
-                topic("empty", score=None, noise=None, turn=None)]
-        self.assertEqual(self.ids(rows), ["high", "mine"])
+    def test_takes_every_active_topic_whatever_its_score_or_turn(self):
+        rows = [topic("fyi", score=5.0, turn="them"), topic("mine", score=1, turn="me"), topic("high", score=25, turn="them"),
+                topic("event", source="calendar", score=0.0, noise=None, turn=None), topic("done", score=90, resolved=True),
+                topic("promo", score=5.0, turn="them", noise=0.8)]
+        self.assertEqual(self.ids(rows), ["high", "fyi", "mine", "event"])
 
     def test_cap_keeps_the_highest_scores(self):
         rows = [topic(f"t{n}", score=n) for n in range(summarize.MAX_TOPICS + 5)]
         ids = self.ids(rows)
-        self.assertEqual(len(ids), summarize.MAX_TOPICS)
-        self.assertEqual((ids[0], ids[-1]), ("t44", "t5"))
+        self.assertEqual(len(ids), 250)
+        self.assertEqual((ids[0], ids[-1]), ("t254", "t5"))
 
 
 class Parsing(unittest.TestCase):
