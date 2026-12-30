@@ -322,6 +322,9 @@ once Telegram reports the message read for everyone. Incoming rows carry
 basic groups from the dialog list, supergroups after their first history fetch.
 It counts every member including the account itself, so a tick waits for
 `ReadBy` to reach `member_count - 1`.
+When a Telegram auto-delete timer is set, chat rows carry an integer
+`ttl_period` and message rows an integer `TTLPeriod`, both in seconds. Both are
+omitted when no timer is set, and reaction rows never carry `TTLPeriod`.
 `mark-read` reads through `message_id`, or through the newest remote message
 when empty. `react` accepts an emoji or an empty emoji to remove the reaction.
 Archive is unsupported (502). Avatars download the small profile photo as JPEG;
@@ -335,6 +338,9 @@ Do not automatically retry an ambiguous failed send. Live message, reaction and
 read updates enter the existing merged SSE stream with kinds `message`,
 `reaction`, `read` and `reset`; replay IDs remain hub-owned. Connection loss or
 an unrecoverable update gap emits `reset`; refetch remote history after a reset.
+Telegram delete updates also emit `reset`: with the chat ID for channels and
+supergroups, and without a chat otherwise, because Telegram does not say which
+chat the deleted messages were in.
 
 Open the authenticated `telegram/link.png` in a trusted client and scan it using
 Telegram's device-linking screen. `telegram/link` returns

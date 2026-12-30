@@ -84,6 +84,20 @@ func (c *gotdTelegramClient) receive(d tg.UpdateDispatcher) {
 	d.OnEditChannelMessage(func(ctx context.Context, e tg.Entities, u *tg.UpdateEditChannelMessage) error {
 		return c.receiveMessage(e, u.Message)
 	})
+	d.OnDeleteMessages(func(ctx context.Context, e tg.Entities, u *tg.UpdateDeleteMessages) error {
+		if len(u.Messages) > 0 {
+			c.entities(e)
+			c.event(telegramEvent{Kind: "reset"})
+		}
+		return nil
+	})
+	d.OnDeleteChannelMessages(func(ctx context.Context, e tg.Entities, u *tg.UpdateDeleteChannelMessages) error {
+		if len(u.Messages) > 0 {
+			c.entities(e)
+			c.event(telegramEvent{Chat: telegramChat("channel", u.ChannelID), Kind: "reset"})
+		}
+		return nil
+	})
 	d.OnMessageReactions(func(ctx context.Context, e tg.Entities, u *tg.UpdateMessageReactions) error {
 		c.entities(e)
 		c.event(telegramEvent{Chat: telegramPeer(u.Peer), Kind: "reaction"})
