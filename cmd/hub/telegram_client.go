@@ -485,6 +485,9 @@ func (c *gotdTelegramClient) scanChats(ctx context.Context) ([]map[string]any, e
 			if saved {
 				row["saved"] = true
 			}
+			if ttl, ok := d.GetTTLPeriod(); ok && ttl > 0 {
+				row["ttl_period"] = ttl
+			}
 			if kind == "group" {
 				if n := members[chat]; n > 0 {
 					row["member_count"] = n
@@ -650,6 +653,9 @@ func (c *gotdTelegramClient) messageRows(chat string, m *tg.Message) []map[strin
 	row := map[string]any{"MsgID": id, "ChatJID": chat, "SenderJID": sender, "SenderName": name, "Text": m.Message, "DisplayText": m.Message, "Timestamp": ts, "FromMe": m.Out}
 	if reply, ok := m.ReplyTo.(*tg.MessageReplyHeader); ok && reply.ReplyToMsgID > 0 {
 		row["quoted_msg_id"] = strconv.Itoa(reply.ReplyToMsgID)
+	}
+	if ttl, ok := m.GetTTLPeriod(); ok && ttl > 0 {
+		row["TTLPeriod"] = ttl
 	}
 	file, _, _ := telegramMedia(m)
 	kind := ""

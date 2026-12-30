@@ -1115,11 +1115,15 @@ func TestTelegramUpdateMapping(t *testing.T) {
 			&tg.UpdateReadHistoryInbox{Peer: &tg.PeerUser{UserID: 2}, MaxID: 3},
 			&tg.UpdateReadChannelInbox{ChannelID: 4, MaxID: 3},
 			&tg.UpdateLoginToken{},
+			&tg.UpdateDeleteMessages{Messages: []int{3}},
+			&tg.UpdateDeleteChannelMessages{ChannelID: 4, Messages: []int{3}},
+			&tg.UpdateDeleteMessages{Messages: []int{}},
+			&tg.UpdateDeleteChannelMessages{ChannelID: 4, Messages: []int{}},
 		},
 	}); err != nil {
 		t.Fatal("Telegram update dispatch failed")
 	}
-	if len(events) != 5 || events[0] != (telegramEvent{Chat: telegramFixtureChat, TS: telegramFixtureTS, Kind: "message"}) || events[1].Chat != "telegram:channel:4" || events[2].Kind != "reaction" || events[3].Kind != "read" || events[4].Chat != "telegram:channel:4" || c.names[telegramFixtureChat] != "Fixture" || len(c.loginToken) != 1 {
+	if len(events) != 7 || events[0] != (telegramEvent{Chat: telegramFixtureChat, TS: telegramFixtureTS, Kind: "message"}) || events[1].Chat != "telegram:channel:4" || events[2].Kind != "reaction" || events[3].Kind != "read" || events[4].Chat != "telegram:channel:4" || events[5] != (telegramEvent{Kind: "reset"}) || events[6] != (telegramEvent{Chat: "telegram:channel:4", Kind: "reset"}) || c.names[telegramFixtureChat] != "Fixture" || len(c.loginToken) != 1 {
 		t.Fatal("Telegram update translation mismatch")
 	}
 }
@@ -1136,10 +1140,59 @@ func TestTelegramMessageMapping(t *testing.T) {
 	if len(rows) != 2 || rows[0]["MsgID"] != "3" || rows[0]["Timestamp"] != telegramFixtureTS || rows[0]["quoted_msg_id"] != "2" || rows[0]["SenderName"] != "Fixture peer" || rows[0]["MediaType"] != "document" || rows[0]["MimeType"] != "text/plain" || rows[0]["Filename"] != "fixture.txt" || rows[0]["MediaSize"] != int64(18) || rows[1]["ReactionToID"] != "3" || rows[1]["ReactionEmoji"] != "👍" || rows[1]["FromMe"] != true {
 		t.Fatal("Telegram remote message mapping mismatch")
 	}
+	if _, ok := rows[0]["TTLPeriod"]; ok {
+		t.Fatal("Telegram message without a TTL carries TTLPeriod")
+	}
+	for _, ttl := range []int{86400, 0, -1} {
+		m.SetTTLPeriod(ttl)
+		rows := c.messageRows(telegramFixtureChat, m)
+		if len(rows) != 2 {
+			t.Fatalf("Telegram TTL %d rows: %#v", ttl, rows)
+		}
+		got, ok := rows[0]["TTLPeriod"]
+		if ok != (ttl > 0) || ok && got != ttl {
+			t.Fatalf("Telegram message TTL %d: got %v, present %t", ttl, got, ok)
+		}
+		if _, ok := rows[1]["TTLPeriod"]; ok {
+			t.Fatalf("Telegram reaction row carries TTLPeriod for TTL %d", ttl)
+		}
+	}
 	m.Media = &tg.MessageMediaPhoto{Photo: &tg.Photo{ID: 1, DCID: 2, Sizes: []tg.PhotoSizeClass{&tg.PhotoSize{Type: "s", Size: 10}, &tg.PhotoSizeProgressive{Type: "w", Sizes: []int{20, 30}}}}}
 	file, location, dc := telegramMedia(m)
 	photo, ok := location.(*tg.InputPhotoFileLocation)
 	if !ok || file.MIME != "image/jpeg" || file.Size != 30 || photo.ThumbSize != "w" || dc != 2 {
 		t.Fatal("Telegram photo size selection mismatch")
+	}
+}
+
+func TestTelegramChatTTLPeriod(t *testing.T) {
+	dialogs := []tg.DialogClass{&tg.Dialog{Peer: &tg.PeerUser{UserID: 2}}}
+	for id, ttl := range map[int64]int{3: 86400, 4: 0, 5: -1} {
+		dialog := &tg.Dialog{Peer: &tg.PeerUser{UserID: id}}
+		dialog.SetTTLPeriod(ttl)
+		dialogs = append(dialogs, dialog)
+	}
+	client := telegram.NewClient(1, "fixture", telegram.Options{Middlewares: []telegram.Middleware{
+		telegram.MiddlewareFunc(func(tg.Invoker) telegram.InvokeFunc {
+			return func(ctx context.Context, input bin.Encoder, result bin.Decoder) error {
+				if _, ok := input.(*tg.MessagesGetDialogsRequest); !ok {
+					t.Fatalf("unexpected Telegram RPC %T", input)
+				}
+				result.(*tg.MessagesDialogsBox).Dialogs = &tg.MessagesDialogs{Dialogs: dialogs}
+				return nil
+			}
+		}),
+	}})
+	c := &gotdTelegramClient{client: client, self: 1, link: telegramLink{Status: "linked"}, peers: map[string]tg.InputPeerClass{}, names: map[string]string{}}
+	rows, err := c.Chats(context.Background())
+	if err != nil || len(rows) != len(dialogs) {
+		t.Fatalf("Telegram chats: rows=%d err=%v", len(rows), err)
+	}
+	for _, row := range rows {
+		got, ok := row["ttl_period"]
+		want := row["jid"] == "telegram:user:3"
+		if ok != want || ok && got != 86400 {
+			t.Fatalf("Telegram chat %v TTL: got %v, present %t", row["jid"], got, ok)
+		}
 	}
 }
