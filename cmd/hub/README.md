@@ -206,9 +206,18 @@ the first account; another account requires a separate database. Contact and
 group names and unread state persist across restarts. Listing history/chats
 never marks anything read. `mark-read` sends `sendReceipt` with `type:"read"`,
 grouped by original author, for unread incoming messages through `message_id`
-(or all currently unread messages if omitted). Newer messages remain unread;
-failed receipts do not clear local state. Signal archiving and avatars are
-unsupported (502).
+(or all currently unread messages if omitted). `message_id` also accepts a
+`signal:`-prefixed ID, an RFC3339 time, or the ID of a message no longer stored;
+its timestamp then sets the boundary. Newer messages remain unread; failed
+receipts do not clear local state.
+
+Sending a message or reaction, or removing a reaction, from the hub or another
+linked device clears the unread count for that chat up to that moment. Read and
+viewed events synced from the phone do the same. If the synced message is not
+stored, the sender's direct chat is used. Opening the database also clears old
+unread messages that already have a later reply or reaction from the account.
+
+Signal archiving and avatars are unsupported (502).
 
 Received attachments are served directly from
 `$XDG_DATA_HOME/signal-cli/attachments`, defaulting to
