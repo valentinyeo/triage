@@ -731,3 +731,172 @@ func TestSignalUnsupportedAndNoSensitiveLogs(t *testing.T) {
 		}
 	}
 }
+
+func putSignalUnread(t *testing.T, h *hub, chat, author string, timestamps ...int64) {
+	t.Helper()
+	for _, ts := range timestamps {
+		if err := h.signal.store.put(signalMessage{Chat: chat, ID: signalMessageID(author, ts), Author: author, TS: ts, Text: "fixture unread", Unread: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func wantSignalUnread(t *testing.T, store *signalStore, chat string, want ...int64) {
+	t.Helper()
+	messages, err := store.unread(chat, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]int64, 0, len(messages))
+	for _, m := range messages {
+		got = append(got, m.TS)
+	}
+	if len(got) != len(want) || (len(want) > 0 && !reflect.DeepEqual(got, want)) {
+		t.Fatalf("Signal unread timestamps = %v, want %v", got, want)
+	}
+}
+
+func receiveSignalSync(t *testing.T, h *hub, sync map[string]any) {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{"account": signalFixtureAccount, "envelope": map[string]any{"sourceUuid": signalFixtureSelf, "syncMessage": sync}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.signal.receive(signalFixtureAccount, signalFixtureSelf, raw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSignalOutgoingClearsUnread(t *testing.T) {
+	for _, tc := range []struct{ name, path, body string }{
+		{"send", "send", `{"chat":"signal:fake-peer-aci","text":"fixture reply","client_id":"fake-clear-send"}`},
+		{"react", "react", `{"chat":"signal:fake-peer-aci","msg":"fake-peer-aci:1700000000123","emoji":"👍","client_id":"fake-clear-react"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _ := newSignalFixtureHub(t)
+			other := "signal:fake-other-aci"
+			putSignalUnread(t, h, signalFixtureChat, signalFixturePeer, signalFixtureTS, signalFixtureTS+1, signalFixtureTS+100)
+			putSignalUnread(t, h, other, "fake-other-aci", signalFixtureTS)
+			if w := request(h, "POST", tc.path, tc.body); w.Code != http.StatusOK {
+				t.Fatalf("Signal %s status = %d", tc.path, w.Code)
+			}
+			wantSignalUnread(t, h.signal.store, signalFixtureChat, signalFixtureTS+100)
+			wantSignalUnread(t, h.signal.store, other, signalFixtureTS)
+		})
+	}
+}
+
+func TestSignalSyncedSentClearsUnread(t *testing.T) {
+	reaction := func(remove bool) map[string]any {
+		return map[string]any{"reaction": map[string]any{"emoji": "👍", "targetAuthorUuid": signalFixturePeer, "targetSentTimestamp": signalFixtureTS, "isRemove": remove}}
+	}
+	for _, tc := range []struct {
+		name string
+		sent map[string]any
+	}{
+		{"text", map[string]any{"message": "fixture phone reply"}},
+		{"reaction", reaction(false)},
+		{"reaction removal", reaction(true)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _ := newSignalFixtureHub(t)
+			putSignalUnread(t, h, signalFixtureChat, signalFixturePeer, signalFixtureTS, signalFixtureTS+10, signalFixtureTS+100)
+			tc.sent["destinationUuid"] = signalFixturePeer
+			tc.sent["timestamp"] = signalFixtureTS + 10
+			receiveSignalSync(t, h, map[string]any{"sentMessage": tc.sent})
+			wantSignalUnread(t, h.signal.store, signalFixtureChat, signalFixtureTS+100)
+		})
+	}
+}
+
+func TestSignalStoreBackfillsUnread(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "signal.sqlite")
+	store, err := openSignalStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := "signal:fake-other-aci"
+	for _, m := range []signalMessage{
+		{Chat: signalFixtureChat, ID: signalMessageID(signalFixturePeer, signalFixtureTS), Author: signalFixturePeer, TS: signalFixtureTS, Unread: true},
+		{Chat: signalFixtureChat, ID: signalMessageID(signalFixtureSelf, signalFixtureTS+1), Author: signalFixtureSelf, TS: signalFixtureTS + 1, FromMe: true},
+		{Chat: signalFixtureChat, ID: signalMessageID(signalFixturePeer, signalFixtureTS+2), Author: signalFixturePeer, TS: signalFixtureTS + 2, Unread: true},
+		{Chat: other, ID: signalMessageID("fake-other-aci", signalFixtureTS), Author: "fake-other-aci", TS: signalFixtureTS, Unread: true},
+	} {
+		if err := store.put(m); err != nil {
+			store.db.Close()
+			t.Fatal(err)
+		}
+	}
+	_, err = store.db.Exec("UPDATE signal_messages SET unread=1 WHERE from_me=0")
+	store.db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		reopened, err := openSignalStore(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { reopened.db.Close() })
+		wantSignalUnread(t, reopened, signalFixtureChat, signalFixtureTS+2)
+		wantSignalUnread(t, reopened, other, signalFixtureTS)
+		reopened.db.Close()
+	}
+}
+
+func TestSignalReadSyncClearsUnread(t *testing.T) {
+	for _, kind := range []string{"readMessages", "viewedMessages"} {
+		for _, field := range []string{"senderUuid", "senderNumber", "sender"} {
+			for _, offset := range []int64{0, 5} {
+				t.Run(fmt.Sprintf("%s/%s/%d", kind, field, offset), func(t *testing.T) {
+					h, _ := newSignalFixtureHub(t)
+					putSignalUnread(t, h, signalFixtureChat, signalFixturePeer, signalFixtureTS, signalFixtureTS+100)
+					item := map[string]any{"timestamp": signalFixtureTS + offset}
+					if field != "senderUuid" {
+						item["senderUuid"] = "fake-unknown-aci"
+					}
+					item[field] = signalFixturePeer
+					receiveSignalSync(t, h, map[string]any{kind: []any{item}})
+					wantSignalUnread(t, h.signal.store, signalFixtureChat, signalFixtureTS+100)
+				})
+			}
+		}
+	}
+}
+
+func TestSignalReadSyncPrefersExactGroup(t *testing.T) {
+	h, _ := newSignalFixtureHub(t)
+	group := "signal:group:-_8"
+	putSignalUnread(t, h, signalFixtureChat, signalFixturePeer, signalFixtureTS)
+	putSignalUnread(t, h, group, signalFixturePeer, signalFixtureTS+1)
+	receiveSignalSync(t, h, map[string]any{"readMessages": []any{map[string]any{"senderUuid": signalFixturePeer, "timestamp": signalFixtureTS + 1}}})
+	wantSignalUnread(t, h.signal.store, group)
+	wantSignalUnread(t, h.signal.store, signalFixtureChat, signalFixtureTS)
+}
+
+func TestSignalMarkReadBoundaries(t *testing.T) {
+	boundary := time.UnixMilli(signalFixtureTS + 5)
+	for _, tc := range []struct {
+		name, id string
+		status   int
+		want     []int64
+	}{
+		{"missing reaction", signalMessageID(signalFixturePeer, signalFixtureTS+5), http.StatusOK, []int64{signalFixtureTS + 100}},
+		{"prefixed", "signal:" + signalMessageID(signalFixturePeer, signalFixtureTS), http.StatusOK, []int64{signalFixtureTS + 100}},
+		{"utc time", boundary.UTC().Format(time.RFC3339Nano), http.StatusOK, []int64{signalFixtureTS + 100}},
+		{"offset time", boundary.In(time.FixedZone("", 19800)).Format(time.RFC3339Nano), http.StatusOK, []int64{signalFixtureTS + 100}},
+		{"empty", "", http.StatusOK, nil},
+		{"garbage", "fake-garbage", http.StatusBadGateway, []int64{signalFixtureTS, signalFixtureTS + 100}},
+		{"zero timestamp", signalFixturePeer + ":0", http.StatusBadGateway, []int64{signalFixtureTS, signalFixtureTS + 100}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _ := newSignalFixtureHub(t)
+			putSignalUnread(t, h, signalFixtureChat, signalFixturePeer, signalFixtureTS, signalFixtureTS+100)
+			w := request(h, "POST", "mark-read", fmt.Sprintf(`{"chat":%q,"message_id":%q}`, signalFixtureChat, tc.id))
+			if w.Code != tc.status {
+				t.Fatalf("Signal mark-read status = %d, want %d", w.Code, tc.status)
+			}
+			wantSignalUnread(t, h.signal.store, signalFixtureChat, tc.want...)
+		})
+	}
+}

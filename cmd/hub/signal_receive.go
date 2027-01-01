@@ -40,6 +40,13 @@ type signalData struct {
 	} `json:"reaction"`
 }
 
+type signalSyncRead struct {
+	Sender    string `json:"sender"`
+	Number    string `json:"senderNumber"`
+	UUID      string `json:"senderUuid"`
+	Timestamp int64  `json:"timestamp"`
+}
+
 func signalAddress(uuid, number, legacy string) string {
 	if uuid != "" {
 		return uuid
@@ -134,14 +141,10 @@ func (s *signalProvider) receive(account, self string, raw []byte) error {
 				Timestamps []int64 `json:"timestamps"`
 			} `json:"receiptMessage"`
 			Sync *struct {
-				Sent *signalData `json:"sentMessage"`
-				Read []struct {
-					Sender    string `json:"sender"`
-					Number    string `json:"senderNumber"`
-					UUID      string `json:"senderUuid"`
-					Timestamp int64  `json:"timestamp"`
-				} `json:"readMessages"`
-				Type string `json:"type"`
+				Sent   *signalData      `json:"sentMessage"`
+				Read   []signalSyncRead `json:"readMessages"`
+				Viewed []signalSyncRead `json:"viewedMessages"`
+				Type   string           `json:"type"`
 			} `json:"syncMessage"`
 		} `json:"envelope"`
 	}
@@ -154,15 +157,22 @@ func (s *signalProvider) receive(account, self string, raw []byte) error {
 	e := incoming.Envelope
 	author := signalAddress(e.UUID, e.Number, e.Source)
 	if e.Sync != nil {
-		for _, read := range e.Sync.Read {
-			sender := signalAddress(read.UUID, read.Number, read.Sender)
-			var chat string
-			err := s.store.db.QueryRow("SELECT chat FROM signal_messages WHERE author=? AND ts=? AND from_me=0 LIMIT 1", sender, read.Timestamp).Scan(&chat)
-			if err == nil {
-				if err = s.store.read(chat, read.Timestamp); err != nil {
+		for _, items := range [][]signalSyncRead{e.Sync.Read, e.Sync.Viewed} {
+			for _, item := range items {
+				if item.Timestamp <= 0 {
+					continue
+				}
+				chat, err := s.store.readSyncChat([]string{item.UUID, item.Number, item.Sender}, item.Timestamp)
+				if err != nil {
 					return err
 				}
-				s.events.emit(sseEvent{Chat: chat, TS: signalTime(read.Timestamp), Kind: "read"})
+				if chat == "" {
+					continue
+				}
+				if err = s.store.read(chat, item.Timestamp); err != nil {
+					return err
+				}
+				s.events.emit(sseEvent{Chat: chat, TS: signalTime(item.Timestamp), Kind: "read"})
 			}
 		}
 		if e.Sync.Type != "" {

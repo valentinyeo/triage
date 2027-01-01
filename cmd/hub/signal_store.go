@@ -107,6 +107,13 @@ CREATE INDEX IF NOT EXISTS signal_history ON signal_messages(chat,ts DESC,id DES
 			return nil, err
 		}
 	}
+	if _, err := db.Exec(`UPDATE signal_messages SET unread=0
+WHERE unread=1 AND EXISTS (
+SELECT 1 FROM signal_messages o
+WHERE o.chat=signal_messages.chat AND o.from_me=1 AND o.ts>=signal_messages.ts)`); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return &signalStore{db: db}, nil
 }
 
@@ -235,6 +242,11 @@ func (s *signalStore) put(m signalMessage) error {
 	defer tx.Rollback()
 	if _, err = tx.Exec("INSERT OR IGNORE INTO signal_chats(chat,kind) VALUES(?,?)", m.Chat, kind); err != nil {
 		return err
+	}
+	if m.FromMe {
+		if _, err = tx.Exec("UPDATE signal_messages SET unread=0 WHERE chat=? AND ts<=? AND unread=1", m.Chat, m.TS); err != nil {
+			return err
+		}
 	}
 	if m.ReactionTo != "" {
 		var latest int64
@@ -365,10 +377,25 @@ WHERE m.chat=? AND (m.ts<? OR (m.ts=? AND m.id<?)) ORDER BY m.ts DESC,m.id DESC 
 	return result, rows.Err()
 }
 
+func signalBoundary(id string) (int64, error) {
+	if at, err := time.Parse(time.RFC3339Nano, id); err == nil {
+		if ts := at.UnixMilli(); ts > 0 {
+			return ts, nil
+		}
+		return 0, errors.New("invalid Signal message")
+	}
+	_, ts, err := splitSignalID(strings.TrimPrefix(id, "signal:"))
+	return ts, err
+}
+
 func (s *signalStore) unread(chat, id string) ([]signalMessage, error) {
 	boundary := int64(1<<63 - 1)
 	if id != "" {
-		if err := s.db.QueryRow("SELECT ts FROM signal_messages WHERE chat=? AND id=?", chat, id).Scan(&boundary); err != nil {
+		err := s.db.QueryRow("SELECT ts FROM signal_messages WHERE chat=? AND id=?", chat, id).Scan(&boundary)
+		if errors.Is(err, sql.ErrNoRows) {
+			boundary, err = signalBoundary(id)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -395,6 +422,31 @@ func (s *signalStore) unread(chat, id string) ([]signalMessage, error) {
 func (s *signalStore) read(chat string, ts int64) error {
 	_, err := s.db.Exec("UPDATE signal_messages SET unread=0 WHERE chat=? AND ts<=?", chat, ts)
 	return err
+}
+
+func (s *signalStore) readSyncChat(candidates []string, ts int64) (string, error) {
+	seen := map[string]bool{"": true}
+	addresses := make([]string, 0, len(candidates))
+	for _, address := range candidates {
+		if !seen[address] {
+			seen[address] = true
+			addresses = append(addresses, address)
+		}
+	}
+	var chat string
+	for _, address := range addresses {
+		err := s.db.QueryRow("SELECT chat FROM signal_messages WHERE author=? AND ts=? AND from_me=0 LIMIT 1", address, ts).Scan(&chat)
+		if !errors.Is(err, sql.ErrNoRows) {
+			return chat, err
+		}
+	}
+	for _, address := range addresses {
+		err := s.db.QueryRow("SELECT chat FROM signal_chats WHERE chat=? AND kind='direct' LIMIT 1", signalChat(address)).Scan(&chat)
+		if !errors.Is(err, sql.ErrNoRows) {
+			return chat, err
+		}
+	}
+	return "", nil
 }
 
 func (s *signalProvider) media(w http.ResponseWriter, r *http.Request, path, chat string) {
